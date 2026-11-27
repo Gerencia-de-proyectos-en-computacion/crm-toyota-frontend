@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import CustomerTypeFilter from '@/components/CustomerTypeFilter.vue'
+import type { CustomerType } from '@/types/crm'
+import { matchesCustomerType } from '@/utils/customers' 
 import { computed, onMounted, ref } from 'vue'
 import axios from 'axios'
 import type {
   LaborRateItem,
+  MaintenanceKit,
   PartItem,
   QuoteResponse,
   StockConflictDetail,
@@ -23,6 +27,8 @@ const toast = useToastStore()
 
 const vehicles = ref<VehicleItem[]>([])
 const plateQuery = ref('')
+const customerType = ref<CustomerType>('ALL')
+const customerPickerOpen = ref(false)
 const showNewCustomerModal = ref(false)
 
 const activeTab = ref<'PARTS' | 'LABOR'>('PARTS')
@@ -40,8 +46,9 @@ const conflicts = ref<StockConflictDetail[]>([])
 
 const filteredVehicles = computed(() => {
   const q = plateQuery.value.trim().toLowerCase()
-  if (!q) return vehicles.value.slice(0, 6)
-  return vehicles.value.filter(
+  const eligible = vehicles.value.filter(v => matchesCustomerType(customerType.value, v.customerDocumentType, v.customerDocumentNumber))
+  if (!q) return eligible
+  return eligible.filter(
     (v) =>
       v.licensePlate.toLowerCase().includes(q) ||
       v.customerDocumentNumber.toLowerCase().includes(q) ||
@@ -66,9 +73,11 @@ const filteredParts = computed(() => {
 
 async function loadInitialPosData() {
   try {
-    const [vehRes, laborRes] = await Promise.all([
+    const [vehRes, laborRes, allParts, allKits] = await Promise.all([
       api.get<VehicleItem[]>('/api/v1/vehicles'),
       api.get<LaborRateItem[]>('/api/v1/labor-rates'),
+      api.get<PartItem[]>('/api/v1/parts'),
+      api.get<MaintenanceKit[]>('/api/v1/maintenance-kits'),
     ])
     vehicles.value = vehRes.data
     laborRates.value = laborRes.data
@@ -79,6 +88,11 @@ async function loadInitialPosData() {
         draft.setVehicle(defaultVehicle)
       }
     }
+    if (draft.selectedVehicle) {
+      const refreshed = vehicles.value.find(v => v.id === draft.selectedVehicle?.id)
+      if (refreshed) draft.selectedVehicle = refreshed
+    }
+    draft.configureCatalog(allParts.data, allKits.data)
     await fetchCompatibleParts()
   } catch (err) {
     toast.show(extractErrorMessage(err, 'Error cargando catálogo en mostrador'), 'error')
@@ -97,6 +111,7 @@ async function fetchCompatibleParts() {
 async function selectVehicle(v: VehicleItem) {
   draft.setVehicle(v)
   plateQuery.value = ''
+  customerPickerOpen.value = false
   await fetchCompatibleParts()
 }
 
@@ -136,7 +151,7 @@ function buildUpsertPayload() {
     mileageAtQuote: draft.mileageAtQuote || draft.selectedVehicle.currentMileageKm,
     discountPercent: draft.discountPercent,
     notes: draft.notes || null,
-    items: draft.items.map((i) => ({
+    items: draft.items.filter(i => !i.automaticLabor).map((i) => ({
       itemType: i.itemType,
       partId: i.partId,
       laborRateId: i.laborRateId,
@@ -153,9 +168,7 @@ async function saveQuoteAsPending(): Promise<QuoteResponse | null> {
       ? await api.put<QuoteResponse>(`/api/v1/quotes/${draft.editingQuoteId}`, payload)
       : await api.post<QuoteResponse>('/api/v1/quotes', payload)
 
-    draft.editingQuoteId = res.data.id
-    draft.editingQuoteNumber = res.data.quoteNumber
-    draft.persistNow()
+    if (draft.selectedVehicle) draft.loadExistingQuoteForEdit(res.data, draft.selectedVehicle)
     toast.show(`Proforma ${res.data.quoteNumber} guardada como PENDIENTE`)
     return res.data
   } catch (err) {
@@ -267,6 +280,7 @@ onMounted(() => {
           </div>
 
           <div class="flex items-center gap-gutter-sm flex-1 max-w-xl justify-end relative">
+            <CustomerTypeFilter v-model="customerType" @update:model-value="customerPickerOpen = true" />
             <div class="relative flex-1 max-w-sm">
               <span
                 class="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute left-2.5 top-2 pointer-events-none"
@@ -275,13 +289,15 @@ onMounted(() => {
               </span>
               <input
                 v-model="plateQuery"
+                @focus="customerPickerOpen = true"
+                @keydown.esc="customerPickerOpen = false"
                 type="search"
                 placeholder="Buscar Placa (ABC-123) o DNI/RUC..."
                 class="w-full h-8 pl-8 pr-3 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md focus:border-light-primary focus:ring-1 focus:ring-light-primary"
               />
               <!-- Instant Dropdown Results -->
               <div
-                v-if="plateQuery.trim().length > 0"
+                v-if="customerPickerOpen"
                 class="absolute left-0 right-0 top-9 z-30 bg-light-surface-container-lowest border border-light-outline-variant rounded-sm shadow-lg max-h-48 overflow-y-auto"
               >
                 <button
@@ -550,6 +566,7 @@ onMounted(() => {
                   <td class="px-gutter-sm py-2 align-middle text-right">
                     <div class="font-mono text-mono-md tabular-nums text-light-on-surface">
                       S/ {{ part.salePriceIgv.toFixed(2) }}
+                      <div v-if="part.automaticLabor" class="text-xs text-light-on-surface-variant">+ MO S/ {{ part.automaticLabor.priceIgv.toFixed(2) }}</div>
                     </div>
                     <div class="font-body text-body-sm text-light-on-surface-variant">(inc. IGV)</div>
                   </td>
@@ -707,6 +724,7 @@ onMounted(() => {
             <div class="font-title text-title-sm text-light-on-surface truncate">{{ item.description }}</div>
             <div class="flex items-center gap-2 font-mono text-mono-sm text-light-on-surface-variant">
               <span>{{ item.code }}</span>
+              <span v-if="item.automaticLabor">Automática</span>
               <span>•</span>
               <span class="tabular-nums">S/ {{ item.unitPriceIgv.toFixed(2) }} c/u</span>
             </div>
@@ -719,6 +737,7 @@ onMounted(() => {
               <button
                 type="button"
                 class="w-6 h-6 flex items-center justify-center hover:bg-light-surface-container font-label text-label-md"
+                :disabled="item.automaticLabor"
                 @click="draft.updateQuantity(idx, -1)"
               >
                 −
@@ -727,6 +746,7 @@ onMounted(() => {
               <button
                 type="button"
                 class="w-6 h-6 flex items-center justify-center hover:bg-light-surface-container font-label text-label-md"
+                :disabled="item.automaticLabor"
                 @click="draft.updateQuantity(idx, 1)"
               >
                 +
@@ -740,6 +760,7 @@ onMounted(() => {
             <button
               type="button"
               class="no-print w-6 h-6 inline-flex items-center justify-center rounded-xs text-light-on-surface-variant hover:text-light-error hover:bg-light-error-container"
+              :disabled="item.automaticLabor"
               @click="draft.removeItem(idx)"
             >
               <span class="material-symbols-outlined text-[15px]">delete</span>

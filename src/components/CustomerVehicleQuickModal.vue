@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { normalizeCustomerName } from '@/utils/customers'
 import type { CustomerItem, DocumentType, VehicleItem } from '@/types/crm'
 import { api, extractErrorMessage } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
@@ -120,7 +121,7 @@ async function submitQuickIntake() {
         const custRes = await api.post<CustomerItem>('/api/v1/customers', {
           documentType: documentType.value,
           documentNumber: documentNumber.value.trim(),
-          fullName: fullName.value.trim(),
+          fullName: normalizeCustomerName(fullName.value, documentType.value === 'RUC' && documentNumber.value.trim().startsWith('20')),
           phone: phone.value.trim(),
           email: email.value.trim() || null,
           address: null,
@@ -255,6 +256,7 @@ async function submitQuickIntake() {
             <span class="font-label text-label-sm">Nombre Completo / Razón Social *</span>
             <input
               v-model="fullName"
+              @blur="fullName = normalizeCustomerName(fullName, documentType === 'RUC' && documentNumber.trim().startsWith('20'))"
               :readonly="Boolean(existingCustomerId)"
               required
               placeholder="Ej. Luis Paredes / Flota SAC"

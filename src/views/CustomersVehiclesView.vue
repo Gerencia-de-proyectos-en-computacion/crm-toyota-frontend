@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import CustomerTypeFilter from '@/components/CustomerTypeFilter.vue'
+import type { CustomerType } from '@/types/crm'
+import { matchesCustomerType } from '@/utils/customers' 
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { DocumentType, VehicleItem } from '@/types/crm'
@@ -13,6 +16,7 @@ const toast = useToastStore()
 
 const vehicles = ref<VehicleItem[]>([])
 const query = ref('')
+const customerType = ref<CustomerType>('ALL')
 const showNewModal = ref(false)
 const preselectedOwner = ref<{
   id: number
@@ -77,7 +81,8 @@ onMounted(() => {
         </p>
       </div>
 
-      <div class="flex items-center gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm flex-wrap">
+        <CustomerTypeFilter v-model="customerType" />
         <input
           v-model="query"
           type="search"
@@ -129,7 +134,7 @@ onMounted(() => {
             </tr>
           </thead>
           <tbody class="divide-y divide-light-outline-variant">
-            <tr v-for="v in vehicles" :key="v.id" class="hover:bg-light-surface-container-low">
+            <tr v-for="v in vehicles.filter(v => matchesCustomerType(customerType, v.customerDocumentType, v.customerDocumentNumber))" :key="v.id" class="hover:bg-light-surface-container-low">
               <td class="px-gutter-sm py-2.5">
                 <span class="px-2 py-0.5 rounded-xs bg-light-on-surface text-light-surface-bright font-mono text-mono-md">
                   {{ v.licensePlate }}

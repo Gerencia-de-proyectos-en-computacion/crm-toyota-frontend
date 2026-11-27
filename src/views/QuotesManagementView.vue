@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import CustomerTypeFilter from '@/components/CustomerTypeFilter.vue'
+import type { CustomerType } from '@/types/crm'
+import { matchesCustomerType } from '@/utils/customers' 
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
@@ -22,6 +25,7 @@ const toast = useToastStore()
 const quotes = ref<QuoteResponse[]>([])
 const activeStatus = ref<'ALL' | QuoteStatus>('ALL')
 const searchQuery = ref('')
+const customerType = ref<CustomerType>('ALL')
 const busy = ref(false)
 
 const conflictModalOpen = ref(false)
@@ -42,7 +46,7 @@ const filteredQuotes = computed(() => {
       row.licensePlate.toLowerCase().includes(q) ||
       row.customerDocumentNumber.toLowerCase().includes(q) ||
       row.customerName.toLowerCase().includes(q)
-    return statusOk && searchOk
+    return statusOk && searchOk && matchesCustomerType(customerType.value, row.customerDocumentType, row.customerDocumentNumber)
   })
 })
 
@@ -244,6 +248,7 @@ onMounted(() => {
           </button>
         </div>
 
+        <CustomerTypeFilter v-model="customerType" />
         <div class="relative w-72 pb-gutter-xs">
           <span
             class="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute left-2.5 top-2 pointer-events-none"

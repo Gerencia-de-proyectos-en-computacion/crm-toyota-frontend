@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { PartBrand, PartItem } from '@/types/crm'
+import type { LaborRateItem, PartBrand, PartItem } from '@/types/crm'
 
 export interface PartFormPayload {
   sku: string
@@ -13,12 +13,14 @@ export interface PartFormPayload {
   currentStock: number
   minStock: number
   compatibilities: null
+  automaticLaborRateId: number
 }
 
 const props = defineProps<{
   open: boolean
   part: PartItem | null
   busy?: boolean
+  laborRates?: LaborRateItem[]
 }>()
 
 const emit = defineEmits<{
@@ -44,6 +46,7 @@ const compatibleSummary = ref('')
 const salePriceIgv = ref<number>(0)
 const minStock = ref<number>(4)
 const currentStock = ref<number>(0)
+const automaticLaborRateId = ref(0)
 
 const isEditing = computed(() => props.part !== null)
 
@@ -61,6 +64,7 @@ watch(
   () => [props.open, props.part] as const,
   ([isOpen, currentPart]) => {
     if (!isOpen) return
+    automaticLaborRateId.value = currentPart?.automaticLabor?.id ?? 0
     if (currentPart) {
       sku.value = currentPart.sku
       oemReferenceCode.value = currentPart.oemReferenceCode
@@ -100,6 +104,7 @@ function handleSubmit() {
       currentStock: isEditing.value && props.part ? props.part.currentStock : Math.max(0, Number(currentStock.value) || 0),
       minStock: Math.max(0, Number(minStock.value) || 0),
       compatibilities: null,
+      automaticLaborRateId: automaticLaborRateId.value,
     },
     props.part ? props.part.id : null,
   )
@@ -211,6 +216,13 @@ function handleSubmit() {
           </label>
         </div>
 
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-md">Mano de obra automática</span>
+          <select v-model.number="automaticLaborRateId" class="h-8 px-2 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-sm">
+            <option :value="0">Sin mano de obra automática</option>
+            <option v-for="rate in (laborRates ?? [])" :key="rate.id" :value="rate.id">{{ rate.serviceName }} — S/ {{ rate.priceIgv.toFixed(2) }}</option>
+          </select>
+        </label>
         <!-- Highlighted Sale Price + IGV Preview + Stock Threshold Block (Stitch 1:1) -->
         <div
           class="p-gutter-md rounded-sm bg-light-surface-container-low border border-light-outline-variant grid grid-cols-2 gap-gutter-md items-start"

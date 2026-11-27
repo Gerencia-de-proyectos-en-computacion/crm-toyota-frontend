@@ -430,6 +430,7 @@ onMounted(() => {
     <PartPriceModal
       :open="partModalOpen"
       :part="editingPart"
+      :labor-rates="laborRates"
       :busy="saving"
       @close="partModalOpen = false"
       @save="handleSavePart"

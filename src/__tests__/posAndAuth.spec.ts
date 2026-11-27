@@ -6,12 +6,38 @@ import { useAuthStore } from '@/stores/auth'
 import StockConflictModal from '@/components/StockConflictModal.vue'
 import RejectQuoteModal from '@/components/RejectQuoteModal.vue'
 import PartPriceModal from '@/components/PartPriceModal.vue'
+import { matchesCustomerType, normalizeCustomerName } from '@/utils/customers'
 import type { MaintenanceKit } from '@/types/crm'
 
 describe('CRM-TOYOTA Frontend Mostrador & Modales Stitch', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
+  })
+
+  it('agrega mano de obra una sola vez y la retira con el último repuesto', () => {
+    const draft = useQuoteDraftStore()
+    const labor = { id: 15, code: 'MO-AUTO-ACEITE', serviceName: 'Cambio de aceite', priceIgv: 35, estimatedHours: 0.5, intervalKm: null }
+    const oil = { id: 5, sku: 'TOY-OIL-530', name: 'Aceite', brand: 'TOYOTA_OEM', salePriceIgv: 165, automaticLabor: labor }
+    const filter = { id: 1, sku: 'TOY-FIL-041', name: 'Filtro', brand: 'TOYOTA_OEM', salePriceIgv: 45, automaticLabor: labor }
+    draft.addPart(oil)
+    expect(draft.finalTotalIgv).toBe(200)
+    draft.addPart(oil)
+    draft.addPart(filter)
+    expect(draft.finalTotalIgv).toBe(410)
+    expect(draft.items.filter(i => i.automaticLabor)).toHaveLength(1)
+    draft.removeItem(draft.items.findIndex(i => i.partId === oil.id))
+    expect(draft.finalTotalIgv).toBe(80)
+    draft.removeItem(draft.items.findIndex(i => i.partId === filter.id))
+    expect(draft.finalTotalIgv).toBe(0)
+  })
+
+  it('normaliza nombres y distingue RUC 10 de RUC 20', () => {
+    expect(normalizeCustomerName('  jOrGe   chipoco ', false)).toBe('Jorge Chipoco')
+    expect(normalizeCustomerName('transportes lima s.a.c.', true)).toBe('Transportes Lima S.A.C.')
+    expect(matchesCustomerType('NATURAL', 'RUC', '10123456789')).toBe(true)
+    expect(matchesCustomerType('NATURAL', 'RUC', '20123456789')).toBe(false)
+    expect(matchesCustomerType('EMPRESA', 'DNI', '12345678')).toBe(false)
   })
 
   it('calcula desglose exacto de IGV 18% incluido y aplica tope de descuento por rol', () => {
@@ -70,10 +96,12 @@ describe('CRM-TOYOTA Frontend Mostrador & Modales Stitch', () => {
       ],
     }
 
+    kit.parts[0]!.automaticLabor = { id: 15, code: 'MO-AUTO-ACEITE', serviceName: 'Cambio de aceite', priceIgv: 35, estimatedHours: 0.5, intervalKm: null }
     draft.loadPreventiveKit(kit)
     draft.loadPreventiveKit(kit)
     draft.persistNow()
     expect(draft.items).toHaveLength(2)
+    expect(draft.finalTotalIgv).toBe(125)
     expect(localStorage.getItem('crm_toyota_pos_draft_v1')).toContain('TOY-FIL-041')
     expect(localStorage.getItem('crm_toyota_pos_draft_v1')).toContain('MO-MANT-40K')
   })

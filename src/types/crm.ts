@@ -1,4 +1,5 @@
 export type Role = 'ADMIN' | 'RECEPCIONISTA' | 'ALMACEN'
+export type CustomerType = 'ALL' | 'NATURAL' | 'EMPRESA'
 export type DocumentType = 'DNI' | 'RUC'
 export type PartBrand = 'TOYOTA_OEM' | 'DENSO' | 'AISIN' | 'ALTERNATIVO'
 export type StockAlertLevel = 'CRITICO' | 'ALERTA' | 'NORMAL'
@@ -54,6 +55,7 @@ export interface PartItem {
   reorderPoint: number | null
   alertLevel: StockAlertLevel
   availableEquivalents: EquivalentPartOption[]
+  automaticLabor?: LaborRateItem | null
 }
 
 export interface LaborRateItem {
@@ -66,6 +68,7 @@ export interface LaborRateItem {
 }
 
 export interface KitPartLine {
+  automaticLabor?: LaborRateItem | null
   partId: number
   sku: string
   oemReferenceCode: string
@@ -119,6 +122,9 @@ export interface VehicleItem {
 }
 
 export interface DraftCartLine {
+  automaticLabor?: boolean
+  suggestedLabor?: LaborRateItem | null
+  oemReferenceCode?: string | null
   itemType: QuoteItemType
   partId: number | null
   laborRateId: number | null
@@ -129,6 +135,9 @@ export interface DraftCartLine {
 }
 
 export interface QuoteItemResponse {
+  automaticLabor?: boolean
+  suggestedLabor?: LaborRateItem | null
+  oemReferenceCode?: string | null
   id: number
   itemType: QuoteItemType
   partId: number | null
