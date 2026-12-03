@@ -23,6 +23,7 @@ export const useAuthStore = defineStore('auth', () => {
     session.value = null
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem(STORAGE_KEY)
+      localStorage.removeItem('crm_toyota_pos_draft_v1')
     }
   }
 

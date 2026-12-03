@@ -10,9 +10,11 @@ interface PersistedDraft {
   editingQuoteNumber: string | null
   selectedVehicle: VehicleItem | null
   mileageAtQuote: number
+  manualLaborAmount?: number
   discountPercent: number
   notes: string
   items: DraftCartLine[]
+  excludedAutoLaborRateIds?: number[]
   savedAtIso: string
 }
 
@@ -21,9 +23,11 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
   const editingQuoteNumber = ref<string | null>(null)
   const selectedVehicle = ref<VehicleItem | null>(null)
   const mileageAtQuote = ref<number>(0)
+  const manualLaborAmount = ref<number>(0)
   const discountPercent = ref<number>(0)
   const notes = ref<string>('')
   const items = ref<DraftCartLine[]>([])
+  const excludedAutoLaborRateIds = ref<number[]>([])
   const kits = ref<MaintenanceKit[]>([])
   const lastAutosavedLabel = ref<string>('Listo para autoguardado (5s)')
 
@@ -37,9 +41,13 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
       editingQuoteNumber.value = parsed.editingQuoteNumber
       selectedVehicle.value = parsed.selectedVehicle
       mileageAtQuote.value = parsed.mileageAtQuote || 0
+      manualLaborAmount.value = sanitizeManualLabor(parsed.manualLaborAmount ?? 0)
       discountPercent.value = parsed.discountPercent || 0
       notes.value = parsed.notes || ''
-      items.value = Array.isArray(parsed.items) ? parsed.items : []
+      items.value = Array.isArray(parsed.items)
+        ? parsed.items.filter((i) => !i.automaticLabor)
+        : []
+      excludedAutoLaborRateIds.value = []
       lastAutosavedLabel.value = 'Borrador recuperado de LocalStorage'
     } catch {
       localStorage.removeItem(DRAFT_STORAGE_KEY)
@@ -53,9 +61,11 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
       editingQuoteNumber: editingQuoteNumber.value,
       selectedVehicle: selectedVehicle.value,
       mileageAtQuote: mileageAtQuote.value,
+      manualLaborAmount: manualLaborAmount.value,
       discountPercent: discountPercent.value,
       notes: notes.value,
       items: items.value,
+      excludedAutoLaborRateIds: excludedAutoLaborRateIds.value,
       savedAtIso: new Date().toISOString(),
     }
     localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload))
@@ -71,7 +81,7 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
   const debouncedSave = useDebounceFn(persistNow, 5000)
 
   watch(
-    [editingQuoteId, selectedVehicle, mileageAtQuote, discountPercent, notes, items],
+    [editingQuoteId, selectedVehicle, mileageAtQuote, manualLaborAmount, discountPercent, notes, items],
     () => {
       debouncedSave()
     },
@@ -81,7 +91,10 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
   const totalUnitsCount = computed(() => items.value.reduce((acc, i) => acc + i.quantity, 0))
 
   const grossTotalIgv = computed(() =>
-    round2(items.value.reduce((sum, i) => sum + i.unitPriceIgv * i.quantity, 0)),
+    round2(
+      items.value.reduce((sum, i) => sum + i.unitPriceIgv * i.quantity, 0) +
+        sanitizeManualLabor(manualLaborAmount.value),
+    ),
   )
 
   const discountAmount = computed(() =>
@@ -92,18 +105,10 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
   const taxableSubtotal = computed(() => round2(finalTotalIgv.value / 1.18))
   const igvAmount = computed(() => round2(finalTotalIgv.value - taxableSubtotal.value))
 
-  function reconcileLabor() {
-    const previous = new Map(items.value.filter(i => i.automaticLabor).map(i => [i.laborRateId, i]))
-    const base = items.value.filter(i => !i.automaticLabor)
-    const charged = new Set(base.filter(i => i.itemType === 'LABOR').map(i => i.laborRateId))
-    const covered = new Set(kits.value.filter(k => (!selectedVehicle.value || k.model.toLowerCase() === selectedVehicle.value.model.toLowerCase()) && charged.has(k.laborRate.id)).flatMap(k => k.parts.map(p => p.oemReferenceCode.toUpperCase())))
-    for (const item of base.slice()) {
-      const rate = item.suggestedLabor
-      if (item.itemType !== 'PART' || !rate || charged.has(rate.id) || (item.oemReferenceCode && covered.has(item.oemReferenceCode.toUpperCase()))) continue
-      charged.add(rate.id)
-      base.push(previous.get(rate.id) ?? { itemType: 'LABOR', partId: null, laborRateId: rate.id, code: rate.code, description: rate.serviceName, unitPriceIgv: rate.priceIgv, quantity: 1, automaticLabor: true })
-    }
-    items.value = base
+  const hasExcludedAutoLabor = computed(() => false)
+
+  function restoreAutomaticLabor() {
+    excludedAutoLaborRateIds.value = []
   }
 
   function configureCatalog(allParts: PartItem[], allKits: MaintenanceKit[]) {
@@ -112,19 +117,15 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
     for (const item of items.value) {
       const part = item.partId === null ? undefined : byId.get(item.partId)
       if (part) {
-        item.suggestedLabor = part.automaticLabor
         item.oemReferenceCode = part.oemReferenceCode
       }
     }
-    // Existing draft prices refresh derived labor from current tariff, as on backend upsert.
     items.value = items.value.filter(i => !i.automaticLabor)
-    reconcileLabor()
   }
 
   function setVehicle(v: VehicleItem) {
     selectedVehicle.value = v
     mileageAtQuote.value = v.currentMileageKm
-    reconcileLabor()
   }
 
   function addPart(part: { id: number; sku: string; name: string; brand: string; salePriceIgv: number; automaticLabor?: LaborRateItem | null; oemReferenceCode?: string }) {
@@ -139,12 +140,10 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
         code: part.sku,
         description: `${part.name} (${part.brand})`,
         unitPriceIgv: part.salePriceIgv,
-        suggestedLabor: part.automaticLabor,
         oemReferenceCode: part.oemReferenceCode,
         quantity: 1,
       })
     }
-    reconcileLabor()
   }
 
   function addLabor(labor: { id: number; code: string; serviceName: string; priceIgv: number }) {
@@ -162,7 +161,6 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
         quantity: 1,
       })
     }
-    reconcileLabor()
   }
 
   function loadPreventiveKit(kit: MaintenanceKit) {
@@ -177,14 +175,14 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
           code: p.sku,
           description: `${p.name} (${p.brand})`,
           unitPriceIgv: p.unitPriceIgv,
-          suggestedLabor: p.automaticLabor,
           oemReferenceCode: p.oemReferenceCode,
           quantity: p.quantity,
         })
       }
     }
-    if (!items.value.some(i => i.itemType === 'LABOR' && i.laborRateId === kit.laborRate.id && !i.automaticLabor)) addLabor(kit.laborRate)
-    else reconcileLabor()
+    if (kit.laborRate && manualLaborAmount.value === 0) {
+      manualLaborAmount.value = sanitizeManualLabor(kit.laborRate.priceIgv)
+    }
   }
 
   function updateQuantity(index: number, delta: number) {
@@ -194,13 +192,16 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
     if (target.quantity <= 0) {
       items.value.splice(index, 1)
     }
-    reconcileLabor()
   }
 
   function removeItem(index: number) {
-    if (items.value[index]?.automaticLabor) return
+    const target = items.value[index]
+    if (!target) return
     items.value.splice(index, 1)
-    reconcileLabor()
+  }
+
+  function setManualLaborAmount(rawAmount: number) {
+    manualLaborAmount.value = sanitizeManualLabor(rawAmount)
   }
 
   function setCappedDiscount(rawPct: number, maxAllowed: number) {
@@ -213,6 +214,7 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
     editingQuoteNumber.value = quote.quoteNumber
     selectedVehicle.value = vehicle
     mileageAtQuote.value = quote.mileageAtQuote
+    manualLaborAmount.value = sanitizeManualLabor(quote.manualLaborAmount ?? 0)
     discountPercent.value = quote.discountPercent
     notes.value = quote.notes ?? ''
     items.value = quote.items.map((qi) => ({
@@ -227,15 +229,18 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
       suggestedLabor: qi.suggestedLabor,
       oemReferenceCode: qi.oemReferenceCode,
     }))
+    excludedAutoLaborRateIds.value = []
     persistNow()
   }
 
   function clearDraft() {
     editingQuoteId.value = null
     editingQuoteNumber.value = null
+    manualLaborAmount.value = 0
     discountPercent.value = 0
     notes.value = ''
     items.value = []
+    excludedAutoLaborRateIds.value = []
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem(DRAFT_STORAGE_KEY)
     }
@@ -249,9 +254,12 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
     editingQuoteNumber,
     selectedVehicle,
     mileageAtQuote,
+    manualLaborAmount,
     discountPercent,
     notes,
     items,
+    excludedAutoLaborRateIds,
+    hasExcludedAutoLabor,
     lastAutosavedLabel,
     totalUnitsCount,
     grossTotalIgv,
@@ -260,12 +268,14 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
     taxableSubtotal,
     igvAmount,
     configureCatalog,
+    restoreAutomaticLabor,
     setVehicle,
     addPart,
     addLabor,
     loadPreventiveKit,
     updateQuantity,
     removeItem,
+    setManualLaborAmount,
     setCappedDiscount,
     loadExistingQuoteForEdit,
     clearDraft,
@@ -275,6 +285,11 @@ export const useQuoteDraftStore = defineStore('quoteDraft', () => {
 
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100
+}
+
+function sanitizeManualLabor(n: number): number {
+  if (!Number.isFinite(n) || n < 0) return 0
+  return round2(n)
 }
 
 function clampDiscount(n: number): number {

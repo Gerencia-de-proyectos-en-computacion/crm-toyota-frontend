@@ -4,11 +4,13 @@ import { useRouter } from 'vue-router'
 import type { AuthSession } from '@/types/crm'
 import { api, extractErrorMessage } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
+import { useQuoteDraftStore } from '@/stores/quoteDraft'
 import { useWorkshopConfigStore } from '@/stores/workshopConfig'
 import { useToastStore } from '@/stores/toast'
 
 const router = useRouter()
 const auth = useAuthStore()
+const draft = useQuoteDraftStore()
 const workshopConfig = useWorkshopConfigStore()
 const toast = useToastStore()
 
@@ -32,6 +34,7 @@ async function handleLogin() {
       password: password.value,
     })
     auth.setSession(data)
+    draft.clearDraft()
     toast.show(`Bienvenido, ${data.fullName} (${data.role})`)
     router.push(data.role === 'ALMACEN' ? '/inventario-ml' : '/pos')
   } catch (err) {

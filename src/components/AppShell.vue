@@ -26,6 +26,7 @@ const allNavItems: NavItem[] = [
   { to: '/clientes-vehiculos', icon: 'garage', label: 'Clientes y Autos', roles: ['ADMIN', 'RECEPCIONISTA'] },
   { to: '/inventario-ml', icon: 'inventory_2', label: 'Inventario & ML', roles: ['ADMIN', 'ALMACEN', 'RECEPCIONISTA'] },
   { to: '/catalogo-precios', icon: 'sell', label: 'Catálogo & Precios', roles: ['ADMIN'] },
+  { to: '/trabajadores', icon: 'badge', label: 'Trabajadores', roles: ['ADMIN'] },
   { to: '/configuracion', icon: 'settings', label: 'Marca Blanca', roles: ['ADMIN'] },
 ]
 

@@ -28,6 +28,8 @@ const errorText = ref('')
 const existingCustomerId = ref<number | null>(null)
 const documentType = ref<DocumentType>('DNI')
 const documentNumber = ref('')
+const firstNames = ref('')
+const lastNames = ref('')
 const fullName = ref('')
 const phone = ref('')
 const email = ref('')
@@ -43,24 +45,42 @@ const vin = ref('')
 
 const toyotaModels = ['Yaris', 'Corolla', 'Hilux', 'RAV4', 'Avanza']
 
+function handlePlateInput(ev: Event) {
+  const target = ev.target as HTMLInputElement
+  if (specialPlate.value) {
+    licensePlate.value = target.value.toUpperCase()
+    return
+  }
+  const compact = target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+  licensePlate.value = compact
+  if (target.value !== compact) {
+    target.value = compact
+  }
+}
+
 watch(
   () => [props.open, props.preselectedCustomer] as const,
   ([isOpen, pre]) => {
     if (!isOpen) return
     errorText.value = ''
     licensePlate.value = ''
+    specialPlate.value = false
     vin.value = ''
     if (pre) {
       existingCustomerId.value = pre.id
       documentType.value = pre.documentType
       documentNumber.value = pre.documentNumber
       fullName.value = pre.fullName
+      firstNames.value = ''
+      lastNames.value = ''
       phone.value = pre.phone
       dataConsentAccepted.value = true
     } else {
       existingCustomerId.value = null
       documentType.value = 'DNI'
       documentNumber.value = ''
+      firstNames.value = ''
+      lastNames.value = ''
       fullName.value = ''
       phone.value = ''
       email.value = ''
@@ -99,9 +119,23 @@ async function checkExistingCustomerByDoc() {
 function clearDetectedCustomer() {
   existingCustomerId.value = null
   documentNumber.value = ''
+  firstNames.value = ''
+  lastNames.value = ''
   fullName.value = ''
   phone.value = ''
   email.value = ''
+}
+
+function buildResolvedFullName(): string {
+  if (documentType.value === 'DNI' && !existingCustomerId.value) {
+    const cleanFirst = normalizeCustomerName(firstNames.value, false)
+    const cleanLast = normalizeCustomerName(lastNames.value, false)
+    return `${cleanFirst} ${cleanLast}`.trim()
+  }
+  return normalizeCustomerName(
+    fullName.value,
+    documentType.value === 'RUC' && documentNumber.value.trim().startsWith('20'),
+  )
 }
 
 async function submitQuickIntake() {
@@ -121,7 +155,7 @@ async function submitQuickIntake() {
         const custRes = await api.post<CustomerItem>('/api/v1/customers', {
           documentType: documentType.value,
           documentNumber: documentNumber.value.trim(),
-          fullName: normalizeCustomerName(fullName.value, documentType.value === 'RUC' && documentNumber.value.trim().startsWith('20')),
+          fullName: buildResolvedFullName(),
           phone: phone.value.trim(),
           email: email.value.trim() || null,
           address: null,
@@ -252,14 +286,45 @@ async function submitQuickIntake() {
             </label>
           </div>
 
-          <label class="flex flex-col gap-1">
-            <span class="font-label text-label-sm">Nombre Completo / Razón Social *</span>
+          <div
+            v-if="documentType === 'DNI' && !existingCustomerId"
+            class="grid grid-cols-2 gap-gutter-xs"
+          >
+            <label class="flex flex-col gap-1">
+              <span class="font-label text-label-sm">Apellidos *</span>
+              <input
+                id="quick-customer-lastnames"
+                v-model="lastNames"
+                required
+                placeholder="Ej. Paredes Quispe"
+                class="h-8 px-2.5 rounded-sm border border-light-outline-variant font-body text-body-md"
+                @blur="lastNames = normalizeCustomerName(lastNames, false)"
+              />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="font-label text-label-sm">Nombres *</span>
+              <input
+                id="quick-customer-firstnames"
+                v-model="firstNames"
+                required
+                placeholder="Ej. Luis Alberto"
+                class="h-8 px-2.5 rounded-sm border border-light-outline-variant font-body text-body-md"
+                @blur="firstNames = normalizeCustomerName(firstNames, false)"
+              />
+            </label>
+          </div>
+
+          <label v-else class="flex flex-col gap-1">
+            <span class="font-label text-label-sm">
+              {{ documentType === 'RUC' ? 'Razón Social *' : 'Nombre Completo *' }}
+            </span>
             <input
+              id="quick-customer-fullname"
               v-model="fullName"
               @blur="fullName = normalizeCustomerName(fullName, documentType === 'RUC' && documentNumber.trim().startsWith('20'))"
               :readonly="Boolean(existingCustomerId)"
               required
-              placeholder="Ej. Luis Paredes / Flota SAC"
+              :placeholder="documentType === 'RUC' ? 'Ej. Transportes Del Sur S.A.C.' : 'Ej. Luis Paredes'"
               class="h-8 px-2.5 rounded-sm border border-light-outline-variant font-body text-body-md read-only:bg-light-surface-container-low"
             />
           </label>
@@ -312,10 +377,13 @@ async function submitQuickIntake() {
             <label class="flex flex-col gap-1">
               <span class="font-label text-label-sm">Placa Rodaje *</span>
               <input
-                v-model="licensePlate"
+                id="quick-vehicle-plate"
+                :value="licensePlate"
                 required
-                placeholder="ABC-123"
+                :maxlength="specialPlate ? 15 : 6"
+                :placeholder="specialPlate ? 'CD-0123 / TRÁMITE' : 'ABC123 (sin guion)'"
                 class="h-8 px-2.5 rounded-sm border border-light-outline-variant font-mono text-mono-md uppercase"
+                @input="handlePlateInput"
               />
             </label>
             <label class="h-8 flex items-center gap-1.5 font-body text-body-sm text-light-on-surface-variant">

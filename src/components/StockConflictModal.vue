@@ -11,6 +11,7 @@ defineProps<{
 const emit = defineEmits<{
   close: []
   substitute: [missingPartId: number, replacementPartId: number]
+  forceApprove: []
 }>()
 </script>
 
@@ -123,10 +124,22 @@ const emit = defineEmits<{
             </div>
           </div>
         </div>
+        <div
+          class="p-gutter-md rounded-sm bg-warning-container border border-light-outline-variant flex flex-col gap-1"
+        >
+          <div class="flex items-center gap-gutter-xs text-on-warning-container">
+            <span class="material-symbols-outlined text-[18px]">warning</span>
+            <span class="font-title text-title-sm">¿Hay stock físico en almacén aún no registrado?</span>
+          </div>
+          <p class="font-body text-body-sm text-on-warning-container">
+            Si confirmaste que el repuesto sí existe físicamente pero Almacén todavía no ingresó el stock al sistema,
+            puedes continuar y aprobar la venta de todos modos.
+          </p>
+        </div>
       </div>
 
       <footer
-        class="px-gutter-lg py-gutter-sm border-t border-light-outline-variant bg-light-surface-container-low flex justify-end gap-gutter-sm"
+        class="px-gutter-lg py-gutter-sm border-t border-light-outline-variant bg-light-surface-container-low flex items-center justify-between gap-gutter-sm flex-wrap"
       >
         <button
           type="button"
@@ -134,6 +147,16 @@ const emit = defineEmits<{
           @click="emit('close')"
         >
           Cerrar y Mantener Pendiente
+        </button>
+
+        <button
+          type="button"
+          data-testid="force-approve-no-stock-btn"
+          :disabled="busy"
+          class="h-8 px-gutter-md rounded-sm bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-90 disabled:opacity-50"
+          @click="emit('forceApprove')"
+        >
+          Sí, continuar y aprobar sin stock
         </button>
       </footer>
     </div>

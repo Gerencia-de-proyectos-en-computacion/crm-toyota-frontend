@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import CustomerTypeFilter from '@/components/CustomerTypeFilter.vue'
 import type { CustomerType } from '@/types/crm'
-import { matchesCustomerType } from '@/utils/customers' 
-import { computed, onMounted, ref } from 'vue'
+import { matchesCustomerType } from '@/utils/customers'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { onClickOutside } from '@vueuse/core'
 import axios from 'axios'
 import type {
-  LaborRateItem,
   MaintenanceKit,
   PartItem,
   QuoteResponse,
@@ -29,11 +29,47 @@ const vehicles = ref<VehicleItem[]>([])
 const plateQuery = ref('')
 const customerType = ref<CustomerType>('ALL')
 const customerPickerOpen = ref(false)
+const customerPickerRoot = ref<HTMLElement | null>(null)
+const plateInputRef = ref<HTMLInputElement | null>(null)
+const skipNextFocusOpen = ref(false)
 const showNewCustomerModal = ref(false)
 
-const activeTab = ref<'PARTS' | 'LABOR'>('PARTS')
+onClickOutside(customerPickerRoot, () => {
+  customerPickerOpen.value = false
+})
+
+function handlePlateInputFocus() {
+  if (skipNextFocusOpen.value) {
+    skipNextFocusOpen.value = false
+    return
+  }
+  customerPickerOpen.value = true
+}
+
+function handlePickerFocusOut(ev: FocusEvent) {
+  const next = ev.relatedTarget as Node | null
+  if (next && customerPickerRoot.value && !customerPickerRoot.value.contains(next)) {
+    customerPickerOpen.value = false
+  }
+}
+
+function closePickerWithEsc() {
+  if (!customerPickerOpen.value) return
+  customerPickerOpen.value = false
+  if (document.activeElement !== plateInputRef.value) {
+    skipNextFocusOpen.value = true
+    plateInputRef.value?.focus()
+  }
+}
+
+async function focusFirstVehicleOption() {
+  customerPickerOpen.value = true
+  await nextTick()
+  const firstBtn = customerPickerRoot.value?.querySelector<HTMLButtonElement>('button[data-vehicle-option]')
+  firstBtn?.focus()
+}
+
 const parts = ref<PartItem[]>([])
-const laborRates = ref<LaborRateItem[]>([])
 const catalogQuery = ref('')
 const activeCategory = ref('Todos')
 const categories = ['Todos', 'Filtros', 'Frenos', 'Aceites', 'Encendido', 'Embrague']
@@ -44,13 +80,31 @@ const conflictQuoteId = ref<number | null>(null)
 const conflictQuoteNumber = ref('')
 const conflicts = ref<StockConflictDetail[]>([])
 
+type PendingQuoteAction = 'approve' | 'pending' | 'pdf' | 'whatsapp'
+const manualLaborInputRef = ref<HTMLInputElement | null>(null)
+const zeroLaborModalOpen = ref(false)
+const pendingZeroLaborAction = ref<PendingQuoteAction | null>(null)
+
+function isAnonymousVehicle(v?: VehicleItem | null): boolean {
+  return Boolean(v && (v.licensePlate.toUpperCase() === 'ANON-000' || v.customerDocumentNumber === '00000000'))
+}
+
+const anonymousVehicle = computed(() => vehicles.value.find((v) => isAnonymousVehicle(v)) ?? null)
+const isAnonymousMode = computed(() => isAnonymousVehicle(draft.selectedVehicle))
+
 const filteredVehicles = computed(() => {
   const q = plateQuery.value.trim().toLowerCase()
-  const eligible = vehicles.value.filter(v => matchesCustomerType(customerType.value, v.customerDocumentType, v.customerDocumentNumber))
+  const qCompact = q.replace(/-/g, '')
+  const eligible = vehicles.value.filter(
+    (v) =>
+      !isAnonymousVehicle(v) &&
+      matchesCustomerType(customerType.value, v.customerDocumentType, v.customerDocumentNumber),
+  )
   if (!q) return eligible
   return eligible.filter(
     (v) =>
       v.licensePlate.toLowerCase().includes(q) ||
+      v.licensePlate.replace(/-/g, '').toLowerCase().includes(qCompact) ||
       v.customerDocumentNumber.toLowerCase().includes(q) ||
       v.customerName.toLowerCase().includes(q) ||
       v.model.toLowerCase().includes(q),
@@ -73,27 +127,45 @@ const filteredParts = computed(() => {
 
 async function loadInitialPosData() {
   try {
-    const [vehRes, laborRes, allParts, allKits] = await Promise.all([
+    const initialVehicle = draft.selectedVehicle
+    const initialVehicleId = initialVehicle && !isAnonymousVehicle(initialVehicle) ? initialVehicle.id : null
+    const [vehRes, allKits, initialPartsRes] = await Promise.all([
       api.get<VehicleItem[]>('/api/v1/vehicles'),
-      api.get<LaborRateItem[]>('/api/v1/labor-rates'),
-      api.get<PartItem[]>('/api/v1/parts'),
       api.get<MaintenanceKit[]>('/api/v1/maintenance-kits'),
+      api.get<PartItem[]>('/api/v1/parts', initialVehicleId ? { params: { vehicleId: initialVehicleId } } : undefined),
     ])
     vehicles.value = vehRes.data
-    laborRates.value = laborRes.data
 
-    if (!draft.selectedVehicle && vehRes.data.length > 0) {
-      const defaultVehicle = vehRes.data[0]
-      if (defaultVehicle) {
-        draft.setVehicle(defaultVehicle)
-      }
-    }
     if (draft.selectedVehicle) {
       const refreshed = vehicles.value.find(v => v.id === draft.selectedVehicle?.id)
-      if (refreshed) draft.selectedVehicle = refreshed
+      if (refreshed) {
+        draft.selectedVehicle = refreshed
+      } else {
+        draft.selectedVehicle = null
+      }
     }
-    draft.configureCatalog(allParts.data, allKits.data)
-    await fetchCompatibleParts()
+
+    if (draft.editingQuoteId !== null) {
+      try {
+        const { data: existingQuote } = await api.get<QuoteResponse>(`/api/v1/quotes/${draft.editingQuoteId}`)
+        if (existingQuote.status !== 'PENDIENTE') {
+          draft.clearDraft()
+        }
+      } catch (err) {
+        if (axios.isAxiosError(err) && err.response?.status === 404) {
+          draft.clearDraft()
+        }
+      }
+    }
+
+    const currentVehicleId =
+      draft.selectedVehicle && !isAnonymousVehicle(draft.selectedVehicle) ? draft.selectedVehicle.id : null
+    if (currentVehicleId === initialVehicleId) {
+      parts.value = initialPartsRes.data
+    } else {
+      await fetchCompatibleParts()
+    }
+    draft.configureCatalog(parts.value, allKits.data)
   } catch (err) {
     toast.show(extractErrorMessage(err, 'Error cargando catálogo en mostrador'), 'error')
   }
@@ -101,11 +173,31 @@ async function loadInitialPosData() {
 
 async function fetchCompatibleParts() {
   const params: Record<string, string | number> = {}
-  if (draft.selectedVehicle?.id) {
+  if (draft.selectedVehicle?.id && !isAnonymousVehicle(draft.selectedVehicle)) {
     params.vehicleId = draft.selectedVehicle.id
   }
   const { data } = await api.get<PartItem[]>('/api/v1/parts', { params })
   parts.value = data
+}
+
+async function activateAnonymousSale() {
+  if (!anonymousVehicle.value) {
+    toast.show('No se encontró el perfil de Venta Anónima en el servidor.', 'error')
+    return
+  }
+  draft.setVehicle(anonymousVehicle.value)
+  plateQuery.value = ''
+  customerPickerOpen.value = false
+  await fetchCompatibleParts()
+  toast.show('Modo Venta Anónima activado (sin datos personales)', 'info')
+}
+
+async function clearSelectedVehicle() {
+  draft.selectedVehicle = null
+  draft.mileageAtQuote = 0
+  await fetchCompatibleParts()
+  await nextTick()
+  plateInputRef.value?.focus()
 }
 
 async function selectVehicle(v: VehicleItem) {
@@ -133,17 +225,100 @@ function applySuggestedKit() {
   toast.show(`${kit.name} cargado en la proforma`)
 }
 
+function preventNegativeLaborKey(ev: KeyboardEvent) {
+  if (ev.key === '-' || ev.key === '+' || ev.key === 'e' || ev.key === 'E') {
+    ev.preventDefault()
+  }
+}
+
+function handleManualLaborInput(ev: Event) {
+  const target = ev.target as HTMLInputElement
+  const rawStr = target.value.trim()
+  if (rawStr === '') {
+    draft.setManualLaborAmount(0)
+    return
+  }
+  const parsed = Number(rawStr)
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    draft.setManualLaborAmount(0)
+    target.value = '0'
+    toast.show('La mano de obra puede ser S/ 0.00, pero nunca negativa.', 'error')
+    return
+  }
+  draft.setManualLaborAmount(parsed)
+}
+
+function handleManualLaborBlur(ev: Event) {
+  const target = ev.target as HTMLInputElement
+  const parsed = Number(target.value)
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    draft.setManualLaborAmount(0)
+    target.value = '0'
+  } else {
+    draft.setManualLaborAmount(parsed)
+    target.value = String(draft.manualLaborAmount)
+  }
+}
+
 function handleDiscountInput(ev: Event) {
   const target = ev.target as HTMLInputElement
   draft.setCappedDiscount(Number(target.value), auth.maxDiscountPercent)
+}
+
+function shouldWarnZeroLabor(): boolean {
+  const hasLegacyLaborLine = draft.items.some((i) => i.itemType === 'LABOR')
+  return !hasLegacyLaborLine && draft.manualLaborAmount <= 0
+}
+
+function requestActionWithZeroLaborGuard(action: PendingQuoteAction) {
+  if (shouldWarnZeroLabor()) {
+    pendingZeroLaborAction.value = action
+    zeroLaborModalOpen.value = true
+    return
+  }
+  void executeQuoteAction(action)
+}
+
+async function executeQuoteAction(action: PendingQuoteAction) {
+  if (action === 'approve') {
+    await saveAndApproveSale()
+  } else if (action === 'pending') {
+    await saveQuoteAsPending()
+  } else if (action === 'pdf') {
+    await downloadPdfOrPrintFallback()
+  } else if (action === 'whatsapp') {
+    await sendViaWhatsApp()
+  }
+}
+
+function cancelZeroLaborAndFocusInput() {
+  zeroLaborModalOpen.value = false
+  pendingZeroLaborAction.value = null
+  void nextTick(() => {
+    manualLaborInputRef.value?.focus()
+    manualLaborInputRef.value?.select()
+  })
+}
+
+async function confirmContinueWithZeroLabor() {
+  const action = pendingZeroLaborAction.value
+  zeroLaborModalOpen.value = false
+  pendingZeroLaborAction.value = null
+  if (action) {
+    await executeQuoteAction(action)
+  }
 }
 
 function buildUpsertPayload() {
   if (!draft.selectedVehicle) {
     throw new Error('Seleccione primero un cliente y vehículo Toyota.')
   }
-  if (draft.items.length === 0) {
-    throw new Error('Agregue al menos un repuesto o servicio de mano de obra.')
+  if (!Number.isFinite(draft.manualLaborAmount) || draft.manualLaborAmount < 0) {
+    throw new Error('El monto de mano de obra no puede ser negativo.')
+  }
+  const explicitItems = draft.items.filter(i => !i.automaticLabor)
+  if (explicitItems.length === 0) {
+    throw new Error('Agregue al menos un repuesto a la proforma.')
   }
   return {
     customerId: draft.selectedVehicle.customerId,
@@ -151,12 +326,14 @@ function buildUpsertPayload() {
     mileageAtQuote: draft.mileageAtQuote || draft.selectedVehicle.currentMileageKm,
     discountPercent: draft.discountPercent,
     notes: draft.notes || null,
-    items: draft.items.filter(i => !i.automaticLabor).map((i) => ({
+    items: explicitItems.map((i) => ({
       itemType: i.itemType,
       partId: i.partId,
       laborRateId: i.laborRateId,
       quantity: i.quantity,
     })),
+    excludedAutoLaborRateIds: [],
+    manualLaborAmount: Math.max(0, draft.manualLaborAmount),
   }
 }
 
@@ -164,9 +341,22 @@ async function saveQuoteAsPending(): Promise<QuoteResponse | null> {
   try {
     const payload = buildUpsertPayload()
     saving.value = true
-    const res = draft.editingQuoteId
-      ? await api.put<QuoteResponse>(`/api/v1/quotes/${draft.editingQuoteId}`, payload)
-      : await api.post<QuoteResponse>('/api/v1/quotes', payload)
+    let res
+    if (draft.editingQuoteId) {
+      try {
+        res = await api.put<QuoteResponse>(`/api/v1/quotes/${draft.editingQuoteId}`, payload)
+      } catch (err) {
+        if (axios.isAxiosError(err) && err.response?.status === 404) {
+          draft.editingQuoteId = null
+          draft.editingQuoteNumber = null
+          res = await api.post<QuoteResponse>('/api/v1/quotes', payload)
+        } else {
+          throw err
+        }
+      }
+    } else {
+      res = await api.post<QuoteResponse>('/api/v1/quotes', payload)
+    }
 
     if (draft.selectedVehicle) draft.loadExistingQuoteForEdit(res.data, draft.selectedVehicle)
     toast.show(`Proforma ${res.data.quoteNumber} guardada como PENDIENTE`)
@@ -229,6 +419,26 @@ async function handleSubstituteAndApprove(missingPartId: number, replacementPart
   }
 }
 
+async function handleForceApproveWithoutStock() {
+  if (!conflictQuoteId.value) return
+  saving.value = true
+  try {
+    const { data } = await api.post<QuoteResponse>(
+      `/api/v1/quotes/${conflictQuoteId.value}/approve`,
+      null,
+      { params: { allowWithoutStock: true } },
+    )
+    conflictModalOpen.value = false
+    draft.clearDraft()
+    await fetchCompatibleParts()
+    toast.show(`Venta ${data.quoteNumber} APROBADA (sin stock registrado en almacén)`, 'info')
+  } catch (err) {
+    toast.show(extractErrorMessage(err, 'No se pudo aprobar la venta sin stock'), 'error')
+  } finally {
+    saving.value = false
+  }
+}
+
 async function downloadPdfOrPrintFallback() {
   const saved = await saveQuoteAsPending()
   if (!saved) return
@@ -248,6 +458,10 @@ async function downloadPdfOrPrintFallback() {
 }
 
 async function sendViaWhatsApp() {
+  if (isAnonymousMode.value) {
+    toast.show('En Venta Anónima no hay celular registrado. Usa "Descargar PDF".', 'info')
+    return
+  }
   const saved = await saveQuoteAsPending()
   if (!saved) return
   window.open(saved.whatsappUrl, '_blank', 'noopener,noreferrer')
@@ -280,46 +494,83 @@ onMounted(() => {
           </div>
 
           <div class="flex items-center gap-gutter-sm flex-1 max-w-xl justify-end relative">
-            <CustomerTypeFilter v-model="customerType" @update:model-value="customerPickerOpen = true" />
-            <div class="relative flex-1 max-w-sm">
-              <span
-                class="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute left-2.5 top-2 pointer-events-none"
-              >
-                search
-              </span>
-              <input
-                v-model="plateQuery"
-                @focus="customerPickerOpen = true"
-                @keydown.esc="customerPickerOpen = false"
-                type="search"
-                placeholder="Buscar Placa (ABC-123) o DNI/RUC..."
-                class="w-full h-8 pl-8 pr-3 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md focus:border-light-primary focus:ring-1 focus:ring-light-primary"
-              />
-              <!-- Instant Dropdown Results -->
-              <div
-                v-if="customerPickerOpen"
-                class="absolute left-0 right-0 top-9 z-30 bg-light-surface-container-lowest border border-light-outline-variant rounded-sm shadow-lg max-h-48 overflow-y-auto"
-              >
-                <button
-                  v-for="v in filteredVehicles"
-                  :key="v.id"
-                  type="button"
-                  class="w-full px-3 py-1.5 text-left hover:bg-light-surface-container-low flex items-center justify-between border-b border-light-outline-variant last:border-b-0"
-                  @click="selectVehicle(v)"
+            <search
+              ref="customerPickerRoot"
+              class="flex items-center gap-gutter-sm flex-1 min-w-0 justify-end"
+              @focusout="handlePickerFocusOut"
+              @keydown.esc="closePickerWithEsc"
+            >
+              <CustomerTypeFilter v-model="customerType" @update:model-value="customerPickerOpen = true" />
+              <div class="relative flex-1 max-w-sm">
+                <label for="pos-plate-search" class="sr-only">Buscar vehículo por placa o DNI/RUC</label>
+                <span
+                  aria-hidden="true"
+                  class="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute left-2.5 top-2 pointer-events-none"
                 >
-                  <span class="font-mono text-mono-md font-semibold">{{ v.licensePlate }}</span>
-                  <span class="font-body text-body-sm text-light-on-surface-variant truncate ml-2">
-                    Toyota {{ v.model }} {{ v.manufactureYear }} • {{ v.customerName }}
-                  </span>
-                </button>
+                  search
+                </span>
+                <input
+                  id="pos-plate-search"
+                  ref="plateInputRef"
+                  v-model="plateQuery"
+                  type="search"
+                  :aria-expanded="customerPickerOpen"
+                  aria-controls="pos-vehicle-results"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  placeholder="Buscar Placa (ABC123) o DNI/RUC..."
+                  class="w-full h-8 pl-8 pr-3 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md focus:border-light-primary focus:ring-1 focus:ring-light-primary"
+                  @focus="handlePlateInputFocus"
+                  @input="customerPickerOpen = true"
+                  @keydown.down.prevent="focusFirstVehicleOption"
+                />
+                <!-- Instant Dropdown Results -->
                 <div
-                  v-if="filteredVehicles.length === 0"
-                  class="px-3 py-2 font-body text-body-sm text-light-on-surface-variant"
+                  v-if="customerPickerOpen"
+                  id="pos-vehicle-results"
+                  data-testid="pos-vehicle-dropdown"
+                  class="absolute left-0 right-0 top-9 z-30 bg-light-surface-container-lowest border border-light-outline-variant rounded-sm shadow-lg max-h-48 overflow-y-auto"
                 >
-                  Sin coincidencias. Use "+ Nuevo Cliente/Auto".
+                  <button
+                    v-for="v in filteredVehicles"
+                    :key="v.id"
+                    type="button"
+                    data-vehicle-option
+                    class="w-full px-3 py-1.5 text-left hover:bg-light-surface-container-low flex items-center justify-between border-b border-light-outline-variant last:border-b-0"
+                    @click="selectVehicle(v)"
+                  >
+                    <span class="font-mono text-mono-md font-semibold">{{ v.licensePlate }}</span>
+                    <span class="font-body text-body-sm text-light-on-surface-variant truncate ml-2">
+                      Toyota {{ v.model }} {{ v.manufactureYear }} • {{ v.customerName }}
+                    </span>
+                  </button>
+                  <div
+                    v-if="filteredVehicles.length === 0"
+                    class="px-3 py-2 font-body text-body-sm text-light-on-surface-variant"
+                  >
+                    Sin coincidencias. Use "+ Nuevo Cliente/Auto".
+                  </div>
                 </div>
               </div>
-            </div>
+            </search>
+
+            <button
+              type="button"
+              data-testid="pos-anonymous-btn"
+              :disabled="!anonymousVehicle"
+              class="inline-flex items-center gap-1 h-8 px-gutter-sm rounded-sm border font-label text-label-md shrink-0 transition-colors disabled:opacity-50"
+              :class="
+                isAnonymousMode
+                  ? 'bg-light-secondary text-light-on-secondary border-light-secondary'
+                  : 'bg-light-surface-container-lowest border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low'
+              "
+              title="Cotizar o vender sin registrar datos personales del cliente"
+              @click="activateAnonymousSale"
+            >
+              <span class="material-symbols-outlined text-[16px]">person_off</span>
+              <span>Anónimo</span>
+            </button>
 
             <button
               type="button"
@@ -332,9 +583,52 @@ onMounted(() => {
           </div>
         </div>
 
+        <!-- Empty Guided State (No Client Selected Yet) -->
+        <div
+          v-if="!draft.selectedVehicle"
+          data-testid="pos-empty-customer-state"
+          class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-low border border-dashed border-light-outline-variant flex-wrap"
+        >
+          <div class="flex items-center gap-2 text-light-on-surface-variant font-body text-body-sm">
+            <span class="material-symbols-outlined text-[18px] text-light-primary">info</span>
+            <span>
+              Sin cliente seleccionado. Busca por <strong>placa (ej. ABC123)</strong> o <strong>DNI/RUC</strong>,
+              registra uno nuevo o usa <strong>Anónimo</strong> si el cliente prefiere no dar datos.
+            </span>
+          </div>
+        </div>
+
+        <!-- Anonymous Sale Strip -->
+        <div
+          v-else-if="isAnonymousMode"
+          data-testid="pos-anonymous-strip"
+          class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm bg-light-secondary-container border border-light-outline-variant flex-wrap"
+        >
+          <div class="flex items-center gap-gutter-sm">
+            <span
+              class="px-2 py-0.5 rounded-xs bg-light-secondary text-light-on-secondary font-mono text-mono-md tracking-wide"
+            >
+              ANON-000
+            </span>
+            <span class="font-title text-title-sm text-light-on-secondary-container">
+              Venta Anónima en Mostrador
+            </span>
+            <span class="font-body text-body-sm text-light-on-surface-variant">
+              • Sin datos personales ni vehículo registrado
+            </span>
+          </div>
+          <button
+            type="button"
+            class="h-7 px-2.5 rounded-sm bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container"
+            @click="clearSelectedVehicle"
+          >
+            Cambiar cliente
+          </button>
+        </div>
+
         <!-- Selected Vehicle Summary Strip -->
         <div
-          v-if="draft.selectedVehicle"
+          v-else
           class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-low border border-light-outline-variant flex-wrap"
         >
           <div class="flex items-center gap-gutter-sm min-w-0">
@@ -393,56 +687,35 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- STEP 2: Compatible Parts & Labor Catalog -->
+      <!-- STEP 2: Compatible Parts Catalog -->
       <section
         class="bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col overflow-hidden"
       >
         <div
-          class="px-gutter-md pt-gutter-sm border-b border-light-outline-variant flex items-center justify-between gap-gutter-md flex-wrap"
+          class="px-gutter-md py-gutter-sm border-b border-light-outline-variant flex items-center justify-between gap-gutter-md flex-wrap"
         >
-          <div class="flex items-center gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm">
             <span
               class="inline-flex items-center justify-center w-5 h-5 rounded-xs bg-light-primary text-light-on-primary font-label text-label-sm"
             >
               2
             </span>
-            <div role="tablist" class="flex items-center gap-gutter-md">
-              <button
-                type="button"
-                role="tab"
-                class="pb-gutter-sm border-b-2 font-label text-label-lg transition-colors"
-                :class="
-                  activeTab === 'PARTS'
-                    ? 'border-light-primary text-light-primary'
-                    : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'
-                "
-                @click="activeTab = 'PARTS'"
-              >
-                Repuestos Compatibles ({{ filteredParts.length }})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                class="pb-gutter-sm border-b-2 font-label text-label-lg transition-colors"
-                :class="
-                  activeTab === 'LABOR'
-                    ? 'border-light-primary text-light-primary'
-                    : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'
-                "
-                @click="activeTab = 'LABOR'"
-              >
-                Mano de Obra ({{ laborRates.length }})
-              </button>
-            </div>
+            <h2 class="font-title text-title-sm text-light-on-surface">
+              {{
+                draft.selectedVehicle && !isAnonymousMode
+                  ? `Repuestos Compatibles (${filteredParts.length})`
+                  : `Catálogo General de Repuestos (${filteredParts.length})`
+              }}
+            </h2>
           </div>
 
-          <span class="font-body text-body-sm text-light-on-surface-variant pb-gutter-xs">
+          <span class="font-body text-body-sm text-light-on-surface-variant">
             Precios en Soles (S/) inc. IGV 18%
           </span>
         </div>
 
-        <!-- TAB 1: PARTS -->
-        <div v-if="activeTab === 'PARTS'" class="flex flex-col">
+        <!-- PARTS CATALOG -->
+        <div class="flex flex-col">
           <div
             class="px-gutter-md py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm flex-wrap"
           >
@@ -566,7 +839,6 @@ onMounted(() => {
                   <td class="px-gutter-sm py-2 align-middle text-right">
                     <div class="font-mono text-mono-md tabular-nums text-light-on-surface">
                       S/ {{ part.salePriceIgv.toFixed(2) }}
-                      <div v-if="part.automaticLabor" class="text-xs text-light-on-surface-variant">+ MO S/ {{ part.automaticLabor.priceIgv.toFixed(2) }}</div>
                     </div>
                     <div class="font-body text-body-sm text-light-on-surface-variant">(inc. IGV)</div>
                   </td>
@@ -593,60 +865,6 @@ onMounted(() => {
               </tbody>
             </table>
           </div>
-        </div>
-
-        <!-- TAB 2: LABOR RATES -->
-        <div v-else class="pos-scroll overflow-y-auto max-h-[415px]">
-          <table class="w-full border-collapse text-left">
-            <thead class="sticky top-0 z-10 bg-light-surface-container-low border-b border-light-outline-variant">
-              <tr>
-                <th class="px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase">
-                  Código
-                </th>
-                <th class="px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase">
-                  Servicio Estándar Toyota
-                </th>
-                <th class="px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase">
-                  Tiempo Est.
-                </th>
-                <th
-                  class="px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase text-right"
-                >
-                  Tarifa (S/)
-                </th>
-                <th
-                  class="px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase text-right"
-                >
-                  Acción
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-light-outline-variant">
-              <tr
-                v-for="lr in laborRates"
-                :key="lr.id"
-                class="hover:bg-light-surface-container-low transition-colors"
-              >
-                <td class="px-gutter-sm py-2 font-mono text-mono-md">{{ lr.code }}</td>
-                <td class="px-gutter-sm py-2 font-title text-title-sm">{{ lr.serviceName }}</td>
-                <td class="px-gutter-sm py-2 font-body text-body-sm text-light-on-surface-variant">
-                  {{ lr.estimatedHours }} hrs
-                </td>
-                <td class="px-gutter-sm py-2 text-right font-mono text-mono-md tabular-nums">
-                  S/ {{ lr.priceIgv.toFixed(2) }}
-                </td>
-                <td class="px-gutter-sm py-2 text-right">
-                  <button
-                    type="button"
-                    class="inline-flex items-center gap-1 h-7 px-2.5 rounded-sm bg-light-primary text-light-on-primary font-label text-label-sm hover:opacity-90"
-                    @click="draft.addLabor(lr)"
-                  >
-                    + Agregar
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
         </div>
       </section>
     </div>
@@ -712,7 +930,7 @@ onMounted(() => {
           v-if="draft.items.length === 0"
           class="py-10 text-center font-body text-body-md text-light-on-surface-variant"
         >
-          No hay ítems en la proforma. Selecciona repuestos compatibles, un Kit sugerido o mano de obra.
+          No hay ítems en la proforma. Selecciona repuestos compatibles o un Kit sugerido.
         </div>
 
         <div
@@ -736,7 +954,7 @@ onMounted(() => {
             >
               <button
                 type="button"
-                class="w-6 h-6 flex items-center justify-center hover:bg-light-surface-container font-label text-label-md"
+                class="w-6 h-6 flex items-center justify-center hover:bg-light-surface-container font-label text-label-md disabled:opacity-40 disabled:cursor-not-allowed"
                 :disabled="item.automaticLabor"
                 @click="draft.updateQuantity(idx, -1)"
               >
@@ -745,7 +963,7 @@ onMounted(() => {
               <span class="w-6 text-center font-mono text-mono-sm tabular-nums">{{ item.quantity }}</span>
               <button
                 type="button"
-                class="w-6 h-6 flex items-center justify-center hover:bg-light-surface-container font-label text-label-md"
+                class="w-6 h-6 flex items-center justify-center hover:bg-light-surface-container font-label text-label-md disabled:opacity-40 disabled:cursor-not-allowed"
                 :disabled="item.automaticLabor"
                 @click="draft.updateQuantity(idx, 1)"
               >
@@ -759,8 +977,9 @@ onMounted(() => {
 
             <button
               type="button"
+              :title="item.automaticLabor ? 'Quitar mano de obra automática (venta solo repuesto)' : 'Eliminar ítem'"
+              :aria-label="item.automaticLabor ? 'Quitar mano de obra automática' : 'Eliminar ítem'"
               class="no-print w-6 h-6 inline-flex items-center justify-center rounded-xs text-light-on-surface-variant hover:text-light-error hover:bg-light-error-container"
-              :disabled="item.automaticLabor"
               @click="draft.removeItem(idx)"
             >
               <span class="material-symbols-outlined text-[15px]">delete</span>
@@ -769,10 +988,37 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Discount & Tax Breakdown -->
+      <!-- Manual Labor, Discount & Tax Breakdown -->
       <div
         class="px-gutter-md py-gutter-sm border-t border-light-outline-variant bg-light-surface-container-low flex flex-col gap-gutter-xs shrink-0"
       >
+        <div class="no-print flex items-center justify-between gap-gutter-sm pb-gutter-xs border-b border-light-outline-variant">
+          <div class="flex flex-col">
+            <label for="manual-labor-input" class="font-label text-label-md text-light-on-surface">
+              Mano de Obra (S/)
+            </label>
+            <span class="font-body text-body-sm text-light-on-surface-variant">
+              Precio manual inc. IGV (S/ 0 o mayor)
+            </span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="font-mono text-mono-md text-light-on-surface-variant">S/</span>
+            <input
+              id="manual-labor-input"
+              ref="manualLaborInputRef"
+              :value="draft.manualLaborAmount"
+              type="number"
+              min="0"
+              step="1"
+              inputmode="decimal"
+              class="w-20 h-7 px-2 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-right tabular-nums"
+              @keydown="preventNegativeLaborKey"
+              @input="handleManualLaborInput"
+              @blur="handleManualLaborBlur"
+            />
+          </div>
+        </div>
+
         <div class="no-print flex items-center justify-between gap-gutter-sm pb-gutter-xs border-b border-light-outline-variant">
           <div class="flex flex-col">
             <label for="discount-input" class="font-label text-label-md text-light-on-surface">
@@ -828,7 +1074,7 @@ onMounted(() => {
           type="button"
           :disabled="saving || draft.items.length === 0"
           class="w-full h-10 px-gutter-lg rounded-sm bg-light-primary text-light-on-primary font-label text-label-lg flex items-center justify-center gap-gutter-xs hover:opacity-90 disabled:opacity-50"
-          @click="saveAndApproveSale"
+          @click="requestActionWithZeroLaborGuard('approve')"
         >
           <span class="material-symbols-outlined text-[18px]">check_circle</span>
           <span>Aprobar Venta (Descontar Stock)</span>
@@ -838,7 +1084,7 @@ onMounted(() => {
           type="button"
           :disabled="saving || draft.items.length === 0"
           class="w-full h-8 px-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md flex items-center justify-center gap-gutter-xs hover:bg-light-surface-container-low disabled:opacity-50"
-          @click="saveQuoteAsPending"
+          @click="requestActionWithZeroLaborGuard('pending')"
         >
           <span class="material-symbols-outlined text-[16px]">bookmark</span>
           <span>{{ draft.editingQuoteId ? 'Actualizar Pendiente' : 'Guardar Pendiente' }}</span>
@@ -849,7 +1095,7 @@ onMounted(() => {
             type="button"
             :disabled="saving || draft.items.length === 0"
             class="h-8 px-gutter-sm rounded-sm bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-label text-label-md flex items-center justify-center gap-1.5 hover:bg-light-surface-container disabled:opacity-50"
-            @click="downloadPdfOrPrintFallback"
+            @click="requestActionWithZeroLaborGuard('pdf')"
           >
             <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>
             <span>Descargar PDF</span>
@@ -859,7 +1105,7 @@ onMounted(() => {
             type="button"
             :disabled="saving || draft.items.length === 0"
             class="h-8 px-gutter-sm rounded-sm bg-success text-on-success font-label text-label-md flex items-center justify-center gap-1.5 hover:opacity-90 disabled:opacity-50"
-            @click="sendViaWhatsApp"
+            @click="requestActionWithZeroLaborGuard('whatsapp')"
           >
             <span class="material-symbols-outlined text-[16px]">chat</span>
             <span>Enviar WhatsApp</span>
@@ -867,6 +1113,58 @@ onMounted(() => {
         </div>
       </footer>
     </aside>
+
+    <!-- Zero Manual Labor Confirmation Modal -->
+    <div
+      v-if="zeroLaborModalOpen"
+      data-testid="zero-labor-confirm-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="zero-labor-modal-title"
+      class="no-print fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-gutter-md"
+    >
+      <div
+        class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded shadow-xl overflow-hidden"
+      >
+        <div
+          class="px-gutter-lg py-gutter-md bg-warning-container text-on-warning-container border-b border-light-outline-variant flex items-center gap-gutter-sm"
+        >
+          <span class="material-symbols-outlined text-[22px]">warning</span>
+          <h3 id="zero-labor-modal-title" class="font-title text-title-md">
+            Mano de obra en S/ 0.00
+          </h3>
+        </div>
+        <div class="p-gutter-lg flex flex-col gap-gutter-sm">
+          <p class="font-body text-body-md text-light-on-surface">
+            No has ingresado ningún monto en <strong>Mano de Obra (S/)</strong> para esta proforma.
+          </p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">
+            Si se te olvidó cobrar la mano de obra, vuelve para ingresar el precio. Si la venta es solo de repuestos,
+            puedes continuar con <strong>S/ 0.00</strong>.
+          </p>
+        </div>
+        <div
+          class="px-gutter-lg py-gutter-md bg-light-surface-container-low border-t border-light-outline-variant flex items-center justify-end gap-gutter-sm"
+        >
+          <button
+            type="button"
+            data-testid="zero-labor-continue-btn"
+            class="h-9 px-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container"
+            @click="confirmContinueWithZeroLabor"
+          >
+            Continuar con S/ 0.00
+          </button>
+          <button
+            type="button"
+            data-testid="zero-labor-back-btn"
+            class="h-9 px-gutter-lg rounded-sm bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90"
+            @click="cancelZeroLaborAndFocusInput"
+          >
+            Volver y poner precio
+          </button>
+        </div>
+      </div>
+    </div>
 
     <CustomerVehicleQuickModal
       :open="showNewCustomerModal"
@@ -881,6 +1179,7 @@ onMounted(() => {
       :busy="saving"
       @close="conflictModalOpen = false"
       @substitute="handleSubstituteAndApprove"
+      @force-approve="handleForceApproveWithoutStock"
     />
   </main>
 </template>

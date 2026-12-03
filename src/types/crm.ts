@@ -165,6 +165,7 @@ export interface QuoteResponse {
   licensePlate: string
   vehicleSummary: string
   mileageAtQuote: number
+  manualLaborAmount?: number
   grossTotalIgv: number
   discountPercent: number
   discountAmount: number
@@ -246,5 +247,50 @@ export interface InventoryMovementItem {
   referenceDoc: string | null
   unitCost: number | null
   performedBy: string
+  createdAt: string
+}
+
+export interface StaffMemberItem {
+  id: number
+  username: string
+  fullName: string
+  stationLabel: string
+  role: Role
+  active: boolean
+  createdAt: string
+  salesCount: number
+  totalSalesSoles: number
+  stockEntriesCount: number
+}
+
+export interface DailySalesPoint {
+  date: string
+  label: string
+  salesCount: number
+  totalAmountSoles: number
+}
+
+export interface ReceptionistSalesResponse {
+  userId: number
+  username: string
+  fullName: string
+  days: number
+  totalSalesCount: number
+  totalAmountSoles: number
+  dailySeries: DailySalesPoint[]
+}
+
+export interface WarehouseActivityItem {
+  movementId: number
+  performedBy: string
+  workerFullName: string
+  sku: string
+  partName: string
+  movementType: string
+  quantityDelta: number
+  stockAfter: number
+  supplierName: string | null
+  referenceDoc: string | null
+  unitCost: number | null
   createdAt: string
 }

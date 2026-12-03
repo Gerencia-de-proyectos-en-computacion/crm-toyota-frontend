@@ -6,6 +6,7 @@ import QuotesManagementView from '@/views/QuotesManagementView.vue'
 import CustomersVehiclesView from '@/views/CustomersVehiclesView.vue'
 import InventoryForecastView from '@/views/InventoryForecastView.vue'
 import CatalogPricingView from '@/views/CatalogPricingView.vue'
+import StaffManagementView from '@/views/StaffManagementView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 
 const router = createRouter({
@@ -40,6 +41,12 @@ const router = createRouter({
       path: '/catalogo-precios',
       name: 'catalog-pricing',
       component: CatalogPricingView,
+      meta: { roles: ['ADMIN'] },
+    },
+    {
+      path: '/trabajadores',
+      name: 'staff',
+      component: StaffManagementView,
       meta: { roles: ['ADMIN'] },
     },
     {

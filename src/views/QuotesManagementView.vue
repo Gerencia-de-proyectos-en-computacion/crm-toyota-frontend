@@ -26,7 +26,12 @@ const quotes = ref<QuoteResponse[]>([])
 const activeStatus = ref<'ALL' | QuoteStatus>('ALL')
 const searchQuery = ref('')
 const customerType = ref<CustomerType>('ALL')
+const vehicleModelFilter = ref<string>('ALL')
 const busy = ref(false)
+
+type SortKey = 'quoteNumber' | 'date' | 'customerName' | 'vehicle' | 'total' | 'status'
+const sortKey = ref<SortKey>('quoteNumber')
+const sortDir = ref<'asc' | 'desc'>('desc')
 
 const conflictModalOpen = ref(false)
 const conflictQuoteId = ref<number | null>(null)
@@ -36,17 +41,92 @@ const conflicts = ref<StockConflictDetail[]>([])
 const rejectModalOpen = ref(false)
 const rejectingQuote = ref<QuoteResponse | null>(null)
 
+function extractVehicleModel(summary: string): string {
+  const cleaned = summary.replace(/^Toyota\s+/i, '').trim()
+  return cleaned.split(/\s+/)[0] || summary
+}
+
+const availableVehicleModels = computed(() => {
+  const models = new Set<string>()
+  for (const q of quotes.value) {
+    const model = extractVehicleModel(q.vehicleSummary)
+    if (model) models.add(model)
+  }
+  return Array.from(models).sort((a, b) => a.localeCompare(b, 'es'))
+})
+
+const hasActiveFilters = computed(
+  () =>
+    activeStatus.value !== 'ALL' ||
+    customerType.value !== 'ALL' ||
+    vehicleModelFilter.value !== 'ALL' ||
+    searchQuery.value.trim().length > 0,
+)
+
+function resetFilters() {
+  activeStatus.value = 'ALL'
+  customerType.value = 'ALL'
+  vehicleModelFilter.value = 'ALL'
+  searchQuery.value = ''
+}
+
+function toggleSort(key: SortKey) {
+  if (sortKey.value === key) {
+    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sortKey.value = key
+    sortDir.value = key === 'total' || key === 'quoteNumber' || key === 'date' ? 'desc' : 'asc'
+  }
+}
+
+function sortIcon(key: SortKey): string {
+  if (sortKey.value !== key) return 'unfold_more'
+  return sortDir.value === 'asc' ? 'arrow_upward' : 'arrow_downward'
+}
+
 const filteredQuotes = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  return quotes.value.filter((row) => {
+  const filtered = quotes.value.filter((row) => {
     const statusOk = activeStatus.value === 'ALL' || row.status === activeStatus.value
+    const modelOk =
+      vehicleModelFilter.value === 'ALL' ||
+      extractVehicleModel(row.vehicleSummary).toLowerCase() === vehicleModelFilter.value.toLowerCase()
+    const qCompact = q.replace(/-/g, '')
     const searchOk =
       !q ||
       row.quoteNumber.toLowerCase().includes(q) ||
       row.licensePlate.toLowerCase().includes(q) ||
+      row.licensePlate.replace(/-/g, '').toLowerCase().includes(qCompact) ||
       row.customerDocumentNumber.toLowerCase().includes(q) ||
-      row.customerName.toLowerCase().includes(q)
-    return statusOk && searchOk && matchesCustomerType(customerType.value, row.customerDocumentType, row.customerDocumentNumber)
+      row.customerName.toLowerCase().includes(q) ||
+      row.vehicleSummary.toLowerCase().includes(q)
+    return (
+      statusOk &&
+      modelOk &&
+      searchOk &&
+      matchesCustomerType(customerType.value, row.customerDocumentType, row.customerDocumentNumber)
+    )
+  })
+
+  const dir = sortDir.value === 'asc' ? 1 : -1
+  return [...filtered].sort((a, b) => {
+    let cmp = 0
+    if (sortKey.value === 'quoteNumber') {
+      cmp = a.quoteNumber.localeCompare(b.quoteNumber, 'es', { numeric: true })
+    } else if (sortKey.value === 'date') {
+      const da = a.status === 'CERRADA' ? (a.closedAt || a.updatedAt) : a.validUntil
+      const db = b.status === 'CERRADA' ? (b.closedAt || b.updatedAt) : b.validUntil
+      cmp = da.localeCompare(db)
+    } else if (sortKey.value === 'customerName') {
+      cmp = a.customerName.localeCompare(b.customerName, 'es')
+    } else if (sortKey.value === 'vehicle') {
+      cmp = `${a.vehicleSummary} ${a.licensePlate}`.localeCompare(`${b.vehicleSummary} ${b.licensePlate}`, 'es')
+    } else if (sortKey.value === 'total') {
+      cmp = a.finalTotalIgv - b.finalTotalIgv
+    } else if (sortKey.value === 'status') {
+      cmp = a.status.localeCompare(b.status, 'es')
+    }
+    return cmp * dir
   })
 })
 
@@ -114,6 +194,23 @@ async function handleSubstitute(missingPartId: number, replacementPartId: number
     })
     conflictModalOpen.value = false
     toast.show('Sustitución aplicada y cotización APROBADA')
+    await fetchQuotes()
+  } catch (err) {
+    toast.show(extractErrorMessage(err), 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function handleForceApproveWithoutStock() {
+  if (!conflictQuoteId.value) return
+  busy.value = true
+  try {
+    await api.post(`/api/v1/quotes/${conflictQuoteId.value}/approve`, null, {
+      params: { allowWithoutStock: true },
+    })
+    conflictModalOpen.value = false
+    toast.show('Cotización APROBADA (sin stock registrado en almacén)', 'info')
     await fetchQuotes()
   } catch (err) {
     toast.show(extractErrorMessage(err), 'error')
@@ -248,7 +345,6 @@ onMounted(() => {
           </button>
         </div>
 
-        <CustomerTypeFilter v-model="customerType" />
         <div class="relative w-72 pb-gutter-xs">
           <span
             class="material-symbols-outlined text-[16px] text-light-on-surface-variant absolute left-2.5 top-2 pointer-events-none"
@@ -264,31 +360,142 @@ onMounted(() => {
         </div>
       </div>
 
+      <!-- Unified Filter Toolbar -->
+      <div
+        class="px-gutter-md py-gutter-xs bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm flex-wrap"
+      >
+        <div class="flex items-center gap-gutter-sm flex-wrap">
+          <div class="flex items-center gap-1.5">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Cliente:</span>
+            <CustomerTypeFilter v-model="customerType" />
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <label for="quotes-vehicle-filter" class="font-label text-label-sm text-light-on-surface-variant">
+              Vehículo:
+            </label>
+            <select
+              id="quotes-vehicle-filter"
+              v-model="vehicleModelFilter"
+              aria-label="Filtrar por modelo de vehículo Toyota"
+              class="h-8 px-2.5 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-sm text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary"
+            >
+              <option value="ALL">Todos los modelos</option>
+              <option v-for="model in availableVehicleModels" :key="model" :value="model">
+                Toyota {{ model }}
+              </option>
+            </select>
+          </div>
+
+          <button
+            v-if="hasActiveFilters"
+            type="button"
+            class="h-8 px-2.5 rounded-sm border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-sm text-light-primary hover:bg-light-surface-container inline-flex items-center gap-1"
+            @click="resetFilters"
+          >
+            <span class="material-symbols-outlined text-[15px]">filter_alt_off</span>
+            <span>Limpiar</span>
+          </button>
+        </div>
+
+        <span class="font-body text-body-sm text-light-on-surface-variant">
+          Mostrando <strong>{{ filteredQuotes.length }}</strong> de {{ quotes.length }}
+        </span>
+      </div>
+
       <div class="pos-scroll overflow-y-auto max-h-[520px]">
         <table class="w-full border-collapse text-left table-fixed">
           <thead class="sticky top-0 z-10 bg-light-surface-container-low border-b border-light-outline-variant">
             <tr>
-              <th class="w-[14%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">
-                N° Proforma
-              </th>
-              <th class="w-[13%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">
-                Vigencia / Detalle
-              </th>
-              <th class="w-[18%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">
-                Cliente
-              </th>
-              <th class="w-[19%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">
-                Vehículo Toyota
+              <th
+                class="w-[14%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase"
+                :aria-sort="sortKey === 'quoteNumber' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'"
+              >
+                <button
+                  type="button"
+                  data-sort="quoteNumber"
+                  class="inline-flex items-center gap-1 uppercase hover:text-light-on-surface transition-colors"
+                  :class="sortKey === 'quoteNumber' ? 'text-light-primary' : ''"
+                  @click="toggleSort('quoteNumber')"
+                >
+                  <span>N° Proforma</span>
+                  <span class="material-symbols-outlined text-[15px]">{{ sortIcon('quoteNumber') }}</span>
+                </button>
               </th>
               <th
-                class="w-[11%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right"
+                class="w-[14%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase"
+                :aria-sort="sortKey === 'date' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'"
               >
-                Total S/ (IGV)
+                <button
+                  type="button"
+                  data-sort="date"
+                  class="inline-flex items-center gap-1 uppercase hover:text-light-on-surface transition-colors"
+                  :class="sortKey === 'date' ? 'text-light-primary' : ''"
+                  @click="toggleSort('date')"
+                >
+                  <span>Vigencia / Detalle</span>
+                  <span class="material-symbols-outlined text-[15px]">{{ sortIcon('date') }}</span>
+                </button>
+              </th>
+              <th
+                class="w-[18%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase"
+                :aria-sort="sortKey === 'customerName' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'"
+              >
+                <button
+                  type="button"
+                  data-sort="customerName"
+                  class="inline-flex items-center gap-1 uppercase hover:text-light-on-surface transition-colors"
+                  :class="sortKey === 'customerName' ? 'text-light-primary' : ''"
+                  @click="toggleSort('customerName')"
+                >
+                  <span>Cliente</span>
+                  <span class="material-symbols-outlined text-[15px]">{{ sortIcon('customerName') }}</span>
+                </button>
+              </th>
+              <th
+                class="w-[19%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase"
+                :aria-sort="sortKey === 'vehicle' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'"
+              >
+                <button
+                  type="button"
+                  data-sort="vehicle"
+                  class="inline-flex items-center gap-1 uppercase hover:text-light-on-surface transition-colors"
+                  :class="sortKey === 'vehicle' ? 'text-light-primary' : ''"
+                  @click="toggleSort('vehicle')"
+                >
+                  <span>Vehículo Toyota</span>
+                  <span class="material-symbols-outlined text-[15px]">{{ sortIcon('vehicle') }}</span>
+                </button>
+              </th>
+              <th
+                class="w-[10%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right"
+                :aria-sort="sortKey === 'total' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'"
+              >
+                <button
+                  type="button"
+                  data-sort="total"
+                  class="inline-flex items-center justify-end gap-1 ml-auto uppercase hover:text-light-on-surface transition-colors"
+                  :class="sortKey === 'total' ? 'text-light-primary' : ''"
+                  @click="toggleSort('total')"
+                >
+                  <span>Total</span>
+                  <span class="material-symbols-outlined text-[15px]">{{ sortIcon('total') }}</span>
+                </button>
               </th>
               <th
                 class="w-[10%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-center"
+                :aria-sort="sortKey === 'status' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'"
               >
-                Estado
+                <button
+                  type="button"
+                  data-sort="status"
+                  class="inline-flex items-center justify-center gap-1 mx-auto uppercase hover:text-light-on-surface transition-colors"
+                  :class="sortKey === 'status' ? 'text-light-primary' : ''"
+                  @click="toggleSort('status')"
+                >
+                  <span>Estado</span>
+                  <span class="material-symbols-outlined text-[15px]">{{ sortIcon('status') }}</span>
+                </button>
               </th>
               <th
                 class="w-[15%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase text-right"
@@ -431,6 +638,7 @@ onMounted(() => {
       :busy="busy"
       @close="conflictModalOpen = false"
       @substitute="handleSubstitute"
+      @force-approve="handleForceApproveWithoutStock"
     />
 
     <RejectQuoteModal
