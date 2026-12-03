@@ -509,15 +509,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <!-- Main 2-Column Split View (62% Left / 38% Right — 1366x768 Zero Horizontal Scroll) -->
+  <!-- Main 2-Column Split View (62% Left / 38% Right — Responsive full-height on desktop & 1366x768 Zero Horizontal Scroll) -->
   <main
-    class="p-gutter-md grid grid-cols-1 lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)] gap-gutter-md items-start"
+    class="p-gutter-md grid grid-cols-1 lg:grid-cols-[minmax(0,62fr)_minmax(0,38fr)] gap-gutter-md items-stretch lg:h-[calc(100dvh-3rem)] lg:min-h-[620px]"
   >
     <!-- LEFT COLUMN (62%): Step 1 + Step 2 -->
-    <div class="no-print min-w-0 flex flex-col gap-gutter-md">
+    <div class="no-print min-w-0 flex flex-col gap-gutter-md lg:h-full lg:min-h-0">
       <!-- STEP 1: Customer & Toyota Vehicle -->
       <section
-        class="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm"
+        class="shrink-0 bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm"
       >
         <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
           <div class="flex items-center gap-gutter-sm">
@@ -725,10 +725,10 @@ onMounted(() => {
 
       <!-- STEP 2: Compatible Parts Catalog -->
       <section
-        class="bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col overflow-hidden"
+        class="bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col overflow-hidden lg:flex-1 lg:min-h-0"
       >
         <div
-          class="px-gutter-md py-gutter-sm border-b border-light-outline-variant flex items-center justify-between gap-gutter-md flex-wrap"
+          class="shrink-0 px-gutter-md py-gutter-sm border-b border-light-outline-variant flex items-center justify-between gap-gutter-md flex-wrap"
         >
           <div class="flex items-center gap-gutter-sm">
             <span
@@ -751,9 +751,9 @@ onMounted(() => {
         </div>
 
         <!-- PARTS CATALOG -->
-        <div class="flex flex-col">
+        <div class="flex flex-col flex-1 min-h-0">
           <div
-            class="px-gutter-md py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm flex-wrap"
+            class="shrink-0 px-gutter-md py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm flex-wrap"
           >
             <div class="relative flex-1 min-w-[200px] max-w-xs">
               <span
@@ -787,7 +787,7 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="pos-scroll overflow-y-auto max-h-[370px]">
+          <div class="pos-scroll overflow-y-auto max-h-[370px] lg:max-h-none lg:flex-1 lg:min-h-[260px]">
             <table class="w-full border-collapse text-left">
               <thead class="sticky top-0 z-10 bg-light-surface-container-low border-b border-light-outline-variant">
                 <tr>
@@ -926,9 +926,9 @@ onMounted(() => {
       </section>
     </div>
 
-    <!-- RIGHT COLUMN (38%): Step 3 Fixed-Height Live Quote Ticket + @media print support -->
+    <!-- RIGHT COLUMN (38%): Step 3 Viewport-Height Live Quote Ticket + @media print support -->
     <aside
-      class="print-ticket bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col lg:h-[680px] overflow-hidden"
+      class="print-ticket bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col lg:h-full lg:min-h-0 overflow-hidden"
     >
       <!-- Print-only Header -->
       <div class="hidden print-only p-4 border-b border-light-outline-variant">
