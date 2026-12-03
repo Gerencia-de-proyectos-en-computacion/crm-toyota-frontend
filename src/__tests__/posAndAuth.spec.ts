@@ -14,6 +14,7 @@ import StockConflictModal from '@/components/StockConflictModal.vue'
 import RejectQuoteModal from '@/components/RejectQuoteModal.vue'
 import PartPriceModal from '@/components/PartPriceModal.vue'
 import { matchesCustomerType, normalizeCustomerName } from '@/utils/customers'
+import { resolvePartImage } from '@/utils/partImages'
 import type { MaintenanceKit } from '@/types/crm'
 
 describe('CRM-TOYOTA Frontend Mostrador & Modales Stitch', () => {
@@ -875,6 +876,64 @@ describe('CRM-TOYOTA Frontend Mostrador & Modales Stitch', () => {
     } finally {
       getSpy.mockRestore()
       patchSpy.mockRestore()
+      wrapper.unmount()
+    }
+  })
+
+  it('muestra imagen por repuesto en el cotizador POS, abre vista previa ampliada y la incluye en la proforma', async () => {
+    expect(resolvePartImage({ name: 'Filtro de Aceite Cartucho', category: 'Filtros' }).src).toBe('/images/parts/filtro-aceite.svg')
+    expect(resolvePartImage({ name: 'Pastillas de Freno Delanteras OEM', category: 'Frenos' }).src).toBe('/images/parts/pastillas-freno.svg')
+    expect(resolvePartImage({ name: 'Bujías Iridium (Set x4)', category: 'Encendido' }).src).toBe('/images/parts/bujias-iridium.svg')
+    expect(resolvePartImage({ name: 'Kit de Embrague Reforzado 275mm', category: 'Embrague' }).src).toBe('/images/parts/kit-embrague.svg')
+    expect(resolvePartImage({ name: 'Custom', imageUrl: 'https://cdn.example.com/part.png' }).src).toBe('https://cdn.example.com/part.png')
+    expect(resolvePartImage({ name: 'Accesorio Desconocido', category: 'Otros' }).src).toBe('/images/parts/repuesto-generico.svg')
+
+    const getSpy = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/v1/vehicles') return { data: [] } as never
+      if (url === '/api/v1/maintenance-kits') return { data: [] } as never
+      if (url === '/api/v1/parts') {
+        return {
+          data: [
+            {
+              id: 7,
+              sku: 'TOY-PAD-523',
+              oemReferenceCode: '04465-0D150',
+              brand: 'TOYOTA_OEM',
+              name: 'Pastillas de Freno Delanteras OEM',
+              category: 'Frenos',
+              compatibleSummary: 'Yaris (14-24)',
+              salePriceIgv: 190,
+              currentStock: 9,
+              minStock: 4,
+              reorderPoint: 8,
+              alertLevel: 'NORMAL',
+              availableEquivalents: [],
+            },
+          ],
+        } as never
+      }
+      return { data: [] } as never
+    })
+
+    const wrapper = mount(PosCounterView, { attachTo: document.body })
+    await flushPromises()
+
+    try {
+      const thumbBtn = wrapper.get('[data-testid="part-image-thumb"]')
+      expect(thumbBtn.get('img').attributes('src')).toBe('/images/parts/pastillas-freno.svg')
+
+      // Abrir vista previa ampliada al hacer clic en la miniatura
+      await thumbBtn.trigger('click')
+      const modal = wrapper.get('[data-testid="part-image-preview-modal"]')
+      expect(modal.text()).toContain('Pastillas de Freno Delanteras OEM')
+      expect(modal.get('img').attributes('src')).toBe('/images/parts/pastillas-freno.svg')
+
+      // Agregar a la proforma desde el modal -> cierra modal y muestra miniatura en el ticket
+      await wrapper.get('[data-testid="part-preview-add-btn"]').trigger('click')
+      expect(wrapper.find('[data-testid="part-image-preview-modal"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="quote-item-image"]').attributes('src')).toBe('/images/parts/pastillas-freno.svg')
+    } finally {
+      getSpy.mockRestore()
       wrapper.unmount()
     }
   })

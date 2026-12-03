@@ -59,6 +59,7 @@ export interface PartItem {
   minStock: number
   reorderPoint: number | null
   alertLevel: StockAlertLevel
+  imageUrl?: string | null
   availableEquivalents: EquivalentPartOption[]
   automaticLabor?: LaborRateItem | null
 }

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="12" fill="#F8FAFC"/>
+  <ellipse cx="60" cy="102" rx="32" ry="5.5" fill="#CBD5E1" opacity="0.5"/>
+  <!-- Cap -->
+  <rect x="44" y="16" width="16" height="9" rx="2" fill="#DC2626"/>
+  <!-- Jug body -->
+  <path d="M36 32C36 27.6 39.6 24 44 24H60L78 36C82.4 39 85 44 85 49.3V92C85 95.3 82.3 98 79 98H39C35.7 98 33 95.3 33 92V40C33 36.7 36 35 36 32Z" fill="#334155"/>
+  <!-- Handle cutout -->
+  <path d="M67 42L76 48V64H67V42Z" fill="#F8FAFC"/>
+  <!-- Front label -->
+  <rect x="39" y="46" width="24" height="42" rx="3" fill="#FFFFFF"/>
+  <rect x="39" y="46" width="24" height="10" rx="2" fill="#DC2626"/>
+  <!-- Golden oil drop -->
+  <path d="M51 62C51 62 58 70.5 58 75C58 78.9 54.9 82 51 82C47.1 82 44 78.9 44 75C44 70.5 51 62 51 62Z" fill="#F59E0B"/>
+  <path d="M49 74C49 76.2 50.3 78 52 78.5" stroke="#FEF3C7" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

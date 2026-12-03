@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="12" fill="#F8FAFC"/>
+  <ellipse cx="60" cy="100" rx="24" ry="5" fill="#CBD5E1" opacity="0.5"/>
+  <!-- Safety cap -->
+  <rect x="49" y="16" width="22" height="10" rx="2.5" fill="#DC2626"/>
+  <!-- Bottle neck -->
+  <path d="M51 26H69L76 38H44L51 26Z" fill="#475569"/>
+  <!-- Bottle body -->
+  <rect x="40" y="38" width="40" height="58" rx="6" fill="#1E293B"/>
+  <!-- Label -->
+  <rect x="44" y="47" width="32" height="38" rx="3" fill="#FFFFFF"/>
+  <rect x="44" y="47" width="32" height="9" rx="2" fill="#DC2626"/>
+  <!-- Brake disc icon -->
+  <circle cx="60" cy="70" r="9" stroke="#1E293B" stroke-width="2.2"/>
+  <circle cx="60" cy="70" r="3" fill="#DC2626"/>
+  <path d="M49 64C47.5 67.5 47.5 72.5 49 76M71 64C72.5 67.5 72.5 72.5 71 76" stroke="#DC2626" stroke-width="2" stroke-linecap="round"/>
+</svg>

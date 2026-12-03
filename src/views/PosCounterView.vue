@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import CustomerTypeFilter from '@/components/CustomerTypeFilter.vue'
-import type { CustomerType } from '@/types/crm'
+import type { CustomerType, DraftCartLine } from '@/types/crm'
 import { matchesCustomerType } from '@/utils/customers'
+import { resolvePartImage } from '@/utils/partImages'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { onClickOutside } from '@vueuse/core'
 import axios from 'axios'
@@ -73,6 +74,41 @@ const parts = ref<PartItem[]>([])
 const catalogQuery = ref('')
 const activeCategory = ref('Todos')
 const categories = ['Todos', 'Filtros', 'Frenos', 'Aceites', 'Encendido', 'Embrague']
+const previewPart = ref<PartItem | null>(null)
+
+function getPartImage(part: PartItem) {
+  return resolvePartImage(part)
+}
+
+function getCartItemImage(item: DraftCartLine) {
+  const matched = item.partId !== null ? parts.value.find((p) => p.id === item.partId) : undefined
+  if (matched) return resolvePartImage(matched)
+  return resolvePartImage({
+    sku: item.code,
+    description: item.description,
+  })
+}
+
+function handlePartImageError(ev: Event) {
+  const img = ev.target as HTMLImageElement | null
+  if (img && !img.src.endsWith('/images/parts/repuesto-generico.svg')) {
+    img.src = '/images/parts/repuesto-generico.svg'
+  }
+}
+
+function openPartPreview(part: PartItem) {
+  previewPart.value = part
+}
+
+function closePartPreview() {
+  previewPart.value = null
+}
+
+function addPreviewPartAndClose() {
+  if (!previewPart.value) return
+  draft.addPart(previewPart.value)
+  closePartPreview()
+}
 
 const saving = ref(false)
 const conflictModalOpen = ref(false)
@@ -789,17 +825,38 @@ onMounted(() => {
                     </div>
                   </td>
                   <td class="px-gutter-sm py-2 align-middle">
-                    <div class="font-title text-title-sm text-light-on-surface">{{ part.name }}</div>
-                    <span
-                      class="inline-flex items-center mt-0.5 px-1.5 py-0.5 rounded-xs font-label text-label-sm uppercase"
-                      :class="
-                        part.brand === 'TOYOTA_OEM'
-                          ? 'bg-light-primary-container text-light-on-primary-container'
-                          : 'bg-light-secondary-container text-light-on-secondary-container'
-                      "
-                    >
-                      {{ part.brand.replace('_', ' ') }}
-                    </span>
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        data-testid="part-image-thumb"
+                        :aria-label="`Ver imagen de ${part.name}`"
+                        :title="`Ampliar imagen de ${part.name}`"
+                        class="w-11 h-11 rounded-sm border border-light-outline-variant bg-light-surface-container-low p-0.5 shrink-0 overflow-hidden hover:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary transition-colors cursor-zoom-in"
+                        @click="openPartPreview(part)"
+                      >
+                        <img
+                          :src="getPartImage(part).src"
+                          :alt="getPartImage(part).alt"
+                          loading="lazy"
+                          decoding="async"
+                          class="w-full h-full object-contain"
+                          @error="handlePartImageError"
+                        />
+                      </button>
+                      <div class="min-w-0">
+                        <div class="font-title text-title-sm text-light-on-surface">{{ part.name }}</div>
+                        <span
+                          class="inline-flex items-center mt-0.5 px-1.5 py-0.5 rounded-xs font-label text-label-sm uppercase"
+                          :class="
+                            part.brand === 'TOYOTA_OEM'
+                              ? 'bg-light-primary-container text-light-on-primary-container'
+                              : 'bg-light-secondary-container text-light-on-secondary-container'
+                          "
+                        >
+                          {{ part.brand.replace('_', ' ') }}
+                        </span>
+                      </div>
+                    </div>
                   </td>
                   <td class="px-gutter-sm py-2 align-middle">
                     <div class="flex flex-col items-start gap-1">
@@ -938,13 +995,25 @@ onMounted(() => {
           :key="`${item.itemType}-${item.code}`"
           class="py-2 flex items-center justify-between gap-gutter-sm"
         >
-          <div class="min-w-0 flex-1">
-            <div class="font-title text-title-sm text-light-on-surface truncate">{{ item.description }}</div>
-            <div class="flex items-center gap-2 font-mono text-mono-sm text-light-on-surface-variant">
-              <span>{{ item.code }}</span>
-              <span v-if="item.automaticLabor">Automática</span>
-              <span>•</span>
-              <span class="tabular-nums">S/ {{ item.unitPriceIgv.toFixed(2) }} c/u</span>
+          <div class="min-w-0 flex-1 flex items-center gap-2">
+            <img
+              v-if="item.itemType === 'PART'"
+              data-testid="quote-item-image"
+              :src="getCartItemImage(item).src"
+              :alt="getCartItemImage(item).alt"
+              loading="lazy"
+              decoding="async"
+              class="no-print w-8 h-8 rounded-xs border border-light-outline-variant bg-light-surface-container-low p-0.5 object-contain shrink-0"
+              @error="handlePartImageError"
+            />
+            <div class="min-w-0 flex-1">
+              <div class="font-title text-title-sm text-light-on-surface truncate">{{ item.description }}</div>
+              <div class="flex items-center gap-2 font-mono text-mono-sm text-light-on-surface-variant">
+                <span>{{ item.code }}</span>
+                <span v-if="item.automaticLabor">Automática</span>
+                <span>•</span>
+                <span class="tabular-nums">S/ {{ item.unitPriceIgv.toFixed(2) }} c/u</span>
+              </div>
             </div>
           </div>
 
@@ -1161,6 +1230,97 @@ onMounted(() => {
             @click="cancelZeroLaborAndFocusInput"
           >
             Volver y poner precio
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Part Image Preview Modal -->
+    <div
+      v-if="previewPart"
+      data-testid="part-image-preview-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="part-preview-modal-title"
+      tabindex="-1"
+      class="no-print fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-gutter-md"
+      @click.self="closePartPreview"
+      @keydown.esc="closePartPreview"
+    >
+      <div
+        class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded shadow-xl overflow-hidden"
+      >
+        <div
+          class="px-gutter-lg py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm"
+        >
+          <div class="min-w-0">
+            <h3 id="part-preview-modal-title" class="font-title text-title-md text-light-on-surface truncate">
+              {{ previewPart.name }}
+            </h3>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant">
+              {{ previewPart.sku }} • OEM: {{ previewPart.oemReferenceCode }}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="part-preview-close-btn"
+            aria-label="Cerrar vista previa"
+            class="w-7 h-7 rounded-xs border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container inline-flex items-center justify-center shrink-0"
+            @click="closePartPreview"
+          >
+            <span class="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+
+        <div class="p-gutter-lg flex flex-col items-center gap-gutter-md">
+          <div
+            class="w-56 h-56 rounded border border-light-outline-variant bg-light-surface-container-low p-4 flex items-center justify-center"
+          >
+            <img
+              :src="getPartImage(previewPart).src"
+              :alt="getPartImage(previewPart).alt"
+              class="w-full h-full object-contain"
+              @error="handlePartImageError"
+            />
+          </div>
+
+          <div class="w-full grid grid-cols-2 gap-gutter-sm text-body-sm font-body">
+            <div class="px-gutter-sm py-1.5 rounded-xs bg-light-surface-container-low border border-light-outline-variant">
+              <div class="text-light-on-surface-variant">Marca / Categoría</div>
+              <div class="font-title text-title-sm text-light-on-surface">
+                {{ previewPart.brand.replace('_', ' ') }} • {{ previewPart.category }}
+              </div>
+            </div>
+            <div class="px-gutter-sm py-1.5 rounded-xs bg-light-surface-container-low border border-light-outline-variant text-right">
+              <div class="text-light-on-surface-variant">Precio (inc. IGV)</div>
+              <div class="font-mono text-mono-md font-semibold text-light-on-surface tabular-nums">
+                S/ {{ previewPart.salePriceIgv.toFixed(2) }}
+              </div>
+            </div>
+          </div>
+
+          <p class="w-full font-body text-body-sm text-light-on-surface-variant">
+            Compatibilidad: <strong class="text-light-on-surface">{{ previewPart.compatibleSummary }}</strong>
+          </p>
+        </div>
+
+        <div
+          class="px-gutter-lg py-gutter-sm bg-light-surface-container-low border-t border-light-outline-variant flex items-center justify-end gap-gutter-sm"
+        >
+          <button
+            type="button"
+            class="h-8 px-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container"
+            @click="closePartPreview"
+          >
+            Cerrar
+          </button>
+          <button
+            type="button"
+            data-testid="part-preview-add-btn"
+            class="h-8 px-gutter-md rounded-sm bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90"
+            @click="addPreviewPartAndClose"
+          >
+            {{ previewPart.currentStock > 0 ? '+ Agregar a proforma' : '+ Cotizar s/stock' }}
           </button>
         </div>
       </div>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="12" fill="#F8FAFC"/>
+  <ellipse cx="60" cy="98" rx="34" ry="5.5" fill="#CBD5E1" opacity="0.5"/>
+  <!-- OEM Box -->
+  <path d="M26 42L60 24L94 42V80L60 96L26 80V42Z" fill="#E2E8F0" stroke="#475569" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M26 42L60 58L94 42" stroke="#475569" stroke-width="2.5" stroke-linejoin="round"/>
+  <line x1="60" y1="58" x2="60" y2="96" stroke="#475569" stroke-width="2.5"/>
+  <!-- Crimson tape seal -->
+  <path d="M43 33L77 50V62L43 45V33Z" fill="#DC2626" opacity="0.9"/>
+</svg>
