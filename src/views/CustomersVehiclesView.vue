@@ -45,7 +45,7 @@ interface CustomerPortfolioRow {
 }
 
 function isAnonymousRecord(v: VehicleItem): boolean {
-  return v.licensePlate.toUpperCase() === 'ANON-000' || v.customerDocumentNumber === '00000000'
+  return v.licensePlate.toUpperCase().startsWith('ANON-') || v.customerDocumentNumber.startsWith('0000')
 }
 
 const customerRows = computed<CustomerPortfolioRow[]>(() => {

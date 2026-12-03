@@ -21,6 +21,7 @@ interface NavItem {
 }
 
 const allNavItems: NavItem[] = [
+  { to: '/plataforma/talleres', icon: 'storefront', label: 'Talleres', roles: ['SUPER_ADMIN'] },
   { to: '/pos', icon: 'point_of_sale', label: 'Cotizador POS', roles: ['ADMIN', 'RECEPCIONISTA'] },
   { to: '/cotizaciones', icon: 'receipt_long', label: 'Cotizaciones', roles: ['ADMIN', 'RECEPCIONISTA'] },
   { to: '/clientes-vehiculos', icon: 'garage', label: 'Clientes y Autos', roles: ['ADMIN', 'RECEPCIONISTA'] },
@@ -31,7 +32,11 @@ const allNavItems: NavItem[] = [
 ]
 
 const visibleNavItems = computed(() =>
-  allNavItems.filter((item) => auth.role && item.roles.includes(auth.role)),
+  allNavItems.filter((item) => {
+    if (!auth.role || !item.roles.includes(auth.role)) return false
+    if (item.to === '/inventario-ml' && auth.subscriptionPlan === 'BASICO') return false
+    return true
+  }),
 )
 
 function handleLogout() {
@@ -56,7 +61,9 @@ function handleLogout() {
             class="w-10 h-9 rounded-sm bg-light-primary text-light-on-primary flex items-center justify-center hover:opacity-90"
             @click="expanded = !expanded"
           >
-            <span class="material-symbols-outlined text-[20px]">directions_car</span>
+            <span class="material-symbols-outlined text-[20px]">
+              {{ auth.isSuperAdmin ? 'hub' : 'directions_car' }}
+            </span>
           </button>
         </div>
 
@@ -115,15 +122,34 @@ function handleLogout() {
           <div class="flex items-center gap-gutter-sm min-w-0">
             <span class="w-2 h-5 rounded-xs bg-light-primary shrink-0"></span>
             <h1 class="font-headline text-headline-md text-light-on-surface truncate">
-              {{ workshopConfig.settings.businessName }}
+              {{ auth.isSuperAdmin ? 'CRM-TOYOTA Platform' : workshopConfig.settings.businessName }}
             </h1>
           </div>
 
           <span
-            class="inline-flex items-center px-2 py-0.5 rounded-xs bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm uppercase tracking-wider shrink-0"
+            v-if="auth.isSuperAdmin"
+            class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-on-surface text-light-surface-bright font-label text-label-sm uppercase tracking-wider shrink-0"
           >
-            {{ auth.session?.role }}
+            SUPER ADMIN • SOPORTE TI
           </span>
+          <template v-else>
+            <span
+              class="inline-flex items-center px-2 py-0.5 rounded-xs bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm uppercase tracking-wider shrink-0"
+            >
+              {{ auth.session?.role }}
+            </span>
+            <span
+              v-if="auth.session?.subscriptionPlan"
+              class="inline-flex items-center px-2 py-0.5 rounded-full font-label text-label-sm uppercase shrink-0"
+              :class="
+                auth.session.subscriptionPlan === 'PRO'
+                  ? 'bg-light-primary-container text-light-on-primary-container'
+                  : 'bg-light-surface-container text-light-on-surface-variant'
+              "
+            >
+              {{ auth.session.subscriptionPlan === 'PRO' ? 'PRO + ML' : 'BÁSICO' }}
+            </span>
+          </template>
 
           <div
             class="hidden md:flex items-center gap-1.5 pl-gutter-sm border-l border-light-outline-variant text-light-on-surface-variant"

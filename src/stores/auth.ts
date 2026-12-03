@@ -10,6 +10,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAuthenticated = computed(() => Boolean(session.value?.accessToken))
   const role = computed<Role | null>(() => session.value?.role ?? null)
+  const isSuperAdmin = computed(() => session.value?.role === 'SUPER_ADMIN')
+  const subscriptionPlan = computed(() => session.value?.subscriptionPlan ?? 'PRO')
   const maxDiscountPercent = computed(() => session.value?.maxDiscountPercent ?? 0)
 
   function setSession(next: AuthSession) {
@@ -46,6 +48,8 @@ export const useAuthStore = defineStore('auth', () => {
     session,
     isAuthenticated,
     role,
+    isSuperAdmin,
+    subscriptionPlan,
     maxDiscountPercent,
     setSession,
     logout,

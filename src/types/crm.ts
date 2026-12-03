@@ -1,4 +1,6 @@
-export type Role = 'ADMIN' | 'RECEPCIONISTA' | 'ALMACEN'
+export type Role = 'SUPER_ADMIN' | 'ADMIN' | 'RECEPCIONISTA' | 'ALMACEN'
+export type SubscriptionPlan = 'BASICO' | 'PRO'
+export type TenantStatus = 'ACTIVO' | 'SUSPENDIDO'
 export type CustomerType = 'ALL' | 'NATURAL' | 'EMPRESA'
 export type DocumentType = 'DNI' | 'RUC'
 export type PartBrand = 'TOYOTA_OEM' | 'DENSO' | 'AISIN' | 'ALTERNATIVO'
@@ -16,6 +18,9 @@ export interface AuthSession {
   stationLabel: string
   role: Role
   maxDiscountPercent: number
+  tenantId?: number | null
+  tenantName?: string | null
+  subscriptionPlan?: SubscriptionPlan | null
 }
 
 export interface WorkshopSettings {
@@ -293,4 +298,29 @@ export interface WarehouseActivityItem {
   referenceDoc: string | null
   unitCost: number | null
   createdAt: string
+}
+
+export interface TenantSummaryItem {
+  id: number
+  code: string
+  businessName: string
+  ruc: string
+  address: string
+  phone: string
+  email: string | null
+  subscriptionPlan: SubscriptionPlan
+  status: TenantStatus
+  adminFullName: string
+  adminUsername: string
+  userCount: number
+  quoteCount: number
+  createdAt: string
+}
+
+export interface PlatformTenantsDashboardResponse {
+  activeCount: number
+  proCount: number
+  basicCount: number
+  suspendedCount: number
+  tenants: TenantSummaryItem[]
 }

@@ -8,6 +8,7 @@ import PosCounterView from '@/views/PosCounterView.vue'
 import QuotesManagementView from '@/views/QuotesManagementView.vue'
 import CustomersVehiclesView from '@/views/CustomersVehiclesView.vue'
 import StaffManagementView from '@/views/StaffManagementView.vue'
+import SuperAdminConsoleView from '@/views/SuperAdminConsoleView.vue'
 import CustomerVehicleQuickModal from '@/components/CustomerVehicleQuickModal.vue'
 import StockConflictModal from '@/components/StockConflictModal.vue'
 import RejectQuoteModal from '@/components/RejectQuoteModal.vue'
@@ -801,6 +802,79 @@ describe('CRM-TOYOTA Frontend Mostrador & Modales Stitch', () => {
       expect(wrapper.get('[data-testid="warehouse-activity-table"]').text()).toContain('Filtro de Aceite Cartucho')
     } finally {
       getSpy.mockRestore()
+      wrapper.unmount()
+    }
+  })
+
+  it('renderiza SuperAdminConsoleView con KPIs, filtros, creación y suspensión de talleres', async () => {
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        activeCount: 2,
+        proCount: 1,
+        basicCount: 1,
+        suspendedCount: 0,
+        tenants: [
+          {
+            id: 1,
+            code: 'surquillo-motors',
+            businessName: 'Surquillo Motors SAC',
+            ruc: '20601234561',
+            address: 'Av. Angamos Este 1840',
+            phone: '+51 999 888 777',
+            email: 'admin@surquillo.pe',
+            subscriptionPlan: 'PRO',
+            status: 'ACTIVO',
+            adminFullName: 'Farid Briceño',
+            adminUsername: 'admin',
+            userCount: 3,
+            quoteCount: 12,
+            createdAt: '2026-12-01T10:00:00Z',
+          },
+          {
+            id: 2,
+            code: 'san-borja-express',
+            businessName: 'San Borja Express SAC',
+            ruc: '20608877665',
+            address: 'Av. Aviación 2400',
+            phone: '+51 987 111 222',
+            email: null,
+            subscriptionPlan: 'BASICO',
+            status: 'ACTIVO',
+            adminFullName: 'Miguel Torres',
+            adminUsername: 'mtorres',
+            userCount: 2,
+            quoteCount: 5,
+            createdAt: '2026-12-02T10:00:00Z',
+          },
+        ],
+      },
+    } as never)
+
+    const patchSpy = vi.spyOn(api, 'patch').mockResolvedValue({ data: {} } as never)
+    const wrapper = mount(SuperAdminConsoleView)
+    await flushPromises()
+
+    try {
+      expect(wrapper.get('[data-testid="kpi-active-tenants"]').text()).toBe('2')
+      expect(wrapper.get('[data-testid="kpi-pro-tenants"]').text()).toBe('1')
+      expect(wrapper.get('[data-testid="kpi-basic-tenants"]').text()).toBe('1')
+      expect(wrapper.findAll('tr[data-testid="tenant-row"]')).toHaveLength(2)
+
+      // Filtrar por plan BASICO
+      await wrapper.get('#plan-filter').setValue('BASICO')
+      expect(wrapper.findAll('tr[data-testid="tenant-row"]')).toHaveLength(1)
+      expect(wrapper.text()).toContain('San Borja Express SAC')
+
+      // Abrir modal "+ Nuevo Taller"
+      await wrapper.get('[data-testid="button-new-tenant"]').trigger('click')
+      expect(wrapper.find('[data-testid="tenant-provision-modal"]').exists()).toBe(true)
+
+      // Suspender taller filtrado
+      await wrapper.get('[data-testid="toggle-tenant-status-btn"]').trigger('click')
+      expect(patchSpy).toHaveBeenCalledWith('/api/v1/platform/tenants/2/status', { status: 'SUSPENDIDO' })
+    } finally {
+      getSpy.mockRestore()
+      patchSpy.mockRestore()
       wrapper.unmount()
     }
   })

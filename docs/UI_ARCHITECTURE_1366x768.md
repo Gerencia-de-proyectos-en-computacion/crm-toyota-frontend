@@ -9,6 +9,7 @@
 - `src/views/InventoryForecastView.vue`: Dashboard de pronóstico Random Forest (`R²`, `WAPE`, `MAPE>0`, `ADI`), KPI de ventas perdidas por falta de stock (`EXT03`), recálculo batch y modal de ingreso rápido de compras (`EXT04`).
 - `src/views/CatalogPricingView.vue` + `src/components/PartPriceModal.vue`: Pantalla exclusiva `ADMIN` (`/catalogo-precios`) basada 1:1 en Google Stitch para gestionar el catálogo OEM/Equivalentes (incluyendo asignación/retiro de tarifa de mano de obra automática por repuesto), el tarifario de mano de obra y precios de venta (`S/` inc. IGV 18%) con desglose de base imponible e IGV en tiempo real.
 - `src/views/StaffManagementView.vue`: Pantalla exclusiva `ADMIN` (`/trabajadores`) para crear y eliminar trabajadores (`RECEPCIONISTA` / `ALMACEN`), visualizar el gráfico de barras de ventas diarias por recepcionista y auditar la bitácora de ingresos de productos registrados por cada almacenero.
+- `src/views/SuperAdminConsoleView.vue` + `src/components/TenantProvisionModal.vue`: Consola SaaS Multi-Tenant exclusiva `SUPER_ADMIN` (`/plataforma/talleres`) convertida 1:1 desde Google Stitch para crear talleres suscritos y cuentas `ADMIN`, editar planes (`PRO + ML` / `BÁSICO`), resetear contraseñas y suspender o reactivar talleres.
 - `src/views/SettingsView.vue`: Configuración en vivo de Marca Blanca (`workshop_settings`) con botón de restauración de placeholder neutro para visitas multi-taller.
 
 ## 2. Variables de Entorno (`VITE_*`)

@@ -86,7 +86,7 @@ const zeroLaborModalOpen = ref(false)
 const pendingZeroLaborAction = ref<PendingQuoteAction | null>(null)
 
 function isAnonymousVehicle(v?: VehicleItem | null): boolean {
-  return Boolean(v && (v.licensePlate.toUpperCase() === 'ANON-000' || v.customerDocumentNumber === '00000000'))
+  return Boolean(v && (v.licensePlate.toUpperCase().startsWith('ANON-') || v.customerDocumentNumber.startsWith('0000')))
 }
 
 const anonymousVehicle = computed(() => vehicles.value.find((v) => isAnonymousVehicle(v)) ?? null)

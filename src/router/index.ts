@@ -7,6 +7,7 @@ import CustomersVehiclesView from '@/views/CustomersVehiclesView.vue'
 import InventoryForecastView from '@/views/InventoryForecastView.vue'
 import CatalogPricingView from '@/views/CatalogPricingView.vue'
 import StaffManagementView from '@/views/StaffManagementView.vue'
+import SuperAdminConsoleView from '@/views/SuperAdminConsoleView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 
 const router = createRouter({
@@ -50,6 +51,12 @@ const router = createRouter({
       meta: { roles: ['ADMIN'] },
     },
     {
+      path: '/plataforma/talleres',
+      name: 'superadmin-tenants',
+      component: SuperAdminConsoleView,
+      meta: { roles: ['SUPER_ADMIN'] },
+    },
+    {
       path: '/configuracion',
       name: 'settings',
       component: SettingsView,
@@ -60,6 +67,7 @@ const router = createRouter({
       redirect: () => {
         const auth = useAuthStore()
         if (!auth.isAuthenticated) return '/login'
+        if (auth.role === 'SUPER_ADMIN') return '/plataforma/talleres'
         return auth.role === 'ALMACEN' ? '/inventario-ml' : '/pos'
       },
     },
@@ -68,18 +76,26 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   const auth = useAuthStore()
+  const homeForRole = () => {
+    if (auth.role === 'SUPER_ADMIN') return '/plataforma/talleres'
+    if (auth.role === 'ALMACEN') return '/inventario-ml'
+    return '/pos'
+  }
   if (to.meta.public) {
     if (auth.isAuthenticated) {
-      return auth.role === 'ALMACEN' ? '/inventario-ml' : '/pos'
+      return homeForRole()
     }
     return true
   }
   if (!auth.isAuthenticated) {
     return '/login'
   }
+  if (to.path === '/inventario-ml' && auth.subscriptionPlan === 'BASICO') {
+    return '/pos'
+  }
   const allowedRoles = to.meta.roles as string[] | undefined
   if (allowedRoles && auth.role && !allowedRoles.includes(auth.role)) {
-    return auth.role === 'ALMACEN' ? '/inventario-ml' : '/pos'
+    return homeForRole()
   }
   return true
 })
