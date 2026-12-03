@@ -36,7 +36,10 @@ async function handleLogin() {
     auth.setSession(data)
     draft.clearDraft()
     if (data.role !== 'SUPER_ADMIN') {
+      workshopConfig.applyTenantName(data.tenantName)
       await workshopConfig.fetchSettings()
+    } else {
+      workshopConfig.resetToDefault()
     }
     toast.show(`Bienvenido, ${data.fullName} (${data.role})`)
     const target =

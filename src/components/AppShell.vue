@@ -39,8 +39,18 @@ const visibleNavItems = computed(() =>
   }),
 )
 
+const headerWorkshopName = computed(() => {
+  if (auth.isSuperAdmin) return 'CRM-TOYOTA Platform'
+  const wsName = workshopConfig.settings.businessName?.trim()
+  if (wsName && wsName !== '[Nombre del Taller Automotriz]' && wsName !== 'CRM-TOYOTA') {
+    return wsName
+  }
+  return auth.session?.tenantName || wsName || 'CRM-TOYOTA'
+})
+
 function handleLogout() {
   auth.logout()
+  workshopConfig.resetToDefault()
   router.push('/login')
 }
 </script>
@@ -122,7 +132,7 @@ function handleLogout() {
           <div class="flex items-center gap-gutter-sm min-w-0">
             <span class="w-2 h-5 rounded-xs bg-light-primary shrink-0"></span>
             <h1 class="font-headline text-headline-md text-light-on-surface truncate">
-              {{ auth.isSuperAdmin ? 'CRM-TOYOTA Platform' : workshopConfig.settings.businessName }}
+              {{ headerWorkshopName }}
             </h1>
           </div>
 

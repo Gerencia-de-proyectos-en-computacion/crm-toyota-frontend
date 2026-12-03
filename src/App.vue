@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -13,9 +13,18 @@ const toast = useToastStore()
 
 const showShell = computed(() => auth.isAuthenticated && !route.meta.public)
 
-onMounted(() => {
-  workshopConfig.fetchSettings()
-})
+watch(
+  () => [auth.session?.accessToken, auth.session?.tenantId, auth.session?.role] as const,
+  ([token, , role]) => {
+    if (token && role !== 'SUPER_ADMIN') {
+      workshopConfig.applyTenantName(auth.session?.tenantName)
+      workshopConfig.fetchSettings()
+    } else {
+      workshopConfig.resetToDefault()
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
