@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="12" fill="#F8FAFC"/>
+  <ellipse cx="60" cy="98" rx="30" ry="6" fill="#CBD5E1" opacity="0.5"/>
+  <!-- Bottom cap -->
+  <rect x="33" y="84" width="54" height="10" rx="4" fill="#334155"/>
+  <rect x="36" y="86" width="48" height="3" rx="1.5" fill="#64748B"/>
+  <!-- Pleated filter body -->
+  <rect x="35" y="32" width="50" height="54" rx="2" fill="#EAB308"/>
+  <g stroke="#B45309" stroke-width="2">
+    <line x1="41" y1="33" x2="41" y2="85"/>
+    <line x1="47" y1="33" x2="47" y2="85"/>
+    <line x1="53" y1="33" x2="53" y2="85"/>
+    <line x1="59" y1="33" x2="59" y2="85"/>
+    <line x1="65" y1="33" x2="65" y2="85"/>
+    <line x1="71" y1="33" x2="71" y2="85"/>
+    <line x1="77" y1="33" x2="77" y2="85"/>
+  </g>
+  <rect x="35" y="32" width="50" height="54" rx="2" fill="url(#sh)" opacity="0.28"/>
+  <!-- Top cap & O-ring -->
+  <rect x="33" y="24" width="54" height="10" rx="4" fill="#1E293B"/>
+  <ellipse cx="60" cy="24" rx="14" ry="4" fill="#DC2626"/>
+  <ellipse cx="60" cy="24" rx="8" ry="2.2" fill="#0F172A"/>
+  <!-- Center seal band -->
+  <rect x="34" y="55" width="52" height="5" fill="#DC2626" opacity="0.9"/>
+  <defs>
+    <linearGradient id="sh" x1="35" y1="59" x2="85" y2="59" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0F172A"/>
+      <stop offset="0.35" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+</svg>

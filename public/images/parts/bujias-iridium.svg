@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="12" fill="#F8FAFC"/>
+  <ellipse cx="60" cy="102" rx="34" ry="5" fill="#CBD5E1" opacity="0.5"/>
+  <!-- Set of 3 spark plugs -->
+  <g transform="translate(26, 16)">
+    <rect x="7" y="4" width="6" height="8" rx="1.5" fill="#94A3B8"/>
+    <rect x="5" y="12" width="10" height="28" rx="2" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <line x1="5" y1="19" x2="15" y2="19" stroke="#DC2626" stroke-width="2"/>
+    <line x1="5" y1="24" x2="15" y2="24" stroke="#94A3B8" stroke-width="1.5"/>
+    <line x1="5" y1="29" x2="15" y2="29" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="3" y="40" width="14" height="12" rx="1.5" fill="#475569"/>
+    <rect x="5" y="52" width="10" height="22" rx="1" fill="#64748B"/>
+    <g stroke="#334155" stroke-width="1.5">
+      <line x1="5" y1="56" x2="15" y2="56"/>
+      <line x1="5" y1="60" x2="15" y2="60"/>
+      <line x1="5" y1="64" x2="15" y2="64"/>
+      <line x1="5" y1="68" x2="15" y2="68"/>
+    </g>
+    <path d="M10 74V78M14 74V80H9" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(50, 12)">
+    <rect x="7" y="4" width="6" height="8" rx="1.5" fill="#94A3B8"/>
+    <rect x="5" y="12" width="10" height="28" rx="2" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <line x1="5" y1="19" x2="15" y2="19" stroke="#DC2626" stroke-width="2"/>
+    <line x1="5" y1="24" x2="15" y2="24" stroke="#94A3B8" stroke-width="1.5"/>
+    <line x1="5" y1="29" x2="15" y2="29" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="3" y="40" width="14" height="12" rx="1.5" fill="#334155"/>
+    <rect x="5" y="52" width="10" height="22" rx="1" fill="#64748B"/>
+    <g stroke="#1E293B" stroke-width="1.5">
+      <line x1="5" y1="56" x2="15" y2="56"/>
+      <line x1="5" y1="60" x2="15" y2="60"/>
+      <line x1="5" y1="64" x2="15" y2="64"/>
+      <line x1="5" y1="68" x2="15" y2="68"/>
+    </g>
+    <path d="M10 74V78M14 74V80H9" stroke="#0F172A" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(74, 16)">
+    <rect x="7" y="4" width="6" height="8" rx="1.5" fill="#94A3B8"/>
+    <rect x="5" y="12" width="10" height="28" rx="2" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <line x1="5" y1="19" x2="15" y2="19" stroke="#DC2626" stroke-width="2"/>
+    <line x1="5" y1="24" x2="15" y2="24" stroke="#94A3B8" stroke-width="1.5"/>
+    <line x1="5" y1="29" x2="15" y2="29" stroke="#94A3B8" stroke-width="1.5"/>
+    <rect x="3" y="40" width="14" height="12" rx="1.5" fill="#475569"/>
+    <rect x="5" y="52" width="10" height="22" rx="1" fill="#64748B"/>
+    <g stroke="#334155" stroke-width="1.5">
+      <line x1="5" y1="56" x2="15" y2="56"/>
+      <line x1="5" y1="60" x2="15" y2="60"/>
+      <line x1="5" y1="64" x2="15" y2="64"/>
+      <line x1="5" y1="68" x2="15" y2="68"/>
+    </g>
+    <path d="M10 74V78M14 74V80H9" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+  </g>
+</svg>

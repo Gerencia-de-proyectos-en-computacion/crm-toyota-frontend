@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" rx="12" fill="#F8FAFC"/>
+  <ellipse cx="60" cy="96" rx="38" ry="6" fill="#CBD5E1" opacity="0.5"/>
+  <!-- Cabin carbon filter frame -->
+  <rect x="20" y="30" width="80" height="58" rx="6" fill="#E2E8F0" stroke="#64748B" stroke-width="2.5"/>
+  <!-- Activated carbon pleats -->
+  <rect x="26" y="36" width="68" height="46" rx="2" fill="#475569"/>
+  <g stroke="#94A3B8" stroke-width="2.2">
+    <line x1="33" y1="37" x2="33" y2="81"/>
+    <line x1="41" y1="37" x2="41" y2="81"/>
+    <line x1="49" y1="37" x2="49" y2="81"/>
+    <line x1="57" y1="37" x2="57" y2="81"/>
+    <line x1="65" y1="37" x2="65" y2="81"/>
+    <line x1="73" y1="37" x2="73" y2="81"/>
+    <line x1="81" y1="37" x2="81" y2="81"/>
+    <line x1="89" y1="37" x2="89" y2="81"/>
+  </g>
+  <!-- Fresh air badge -->
+  <circle cx="88" cy="32" r="10" fill="#0EA5E9"/>
+  <path d="M84 32C85.5 29.5 89 29.5 91 32M85 35H91" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
