@@ -222,13 +222,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="p-gutter-md flex flex-col gap-gutter-md">
+  <main class="p-gutter-md flex flex-col gap-gutter-md h-[calc(100dvh-3rem)] min-h-[540px]">
     <div
-      class="bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-md flex-wrap"
+      class="shrink-0 bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-md flex-wrap"
     >
       <div>
         <h2 class="font-headline text-headline-lg text-light-on-surface">
-          Cartera de Clientes (Ley N.° 29733) y Flota Toyota (Relación 1:N)
+          Cartera de Clientes y Flota Toyota
         </h2>
         <p class="font-body text-body-sm text-light-on-surface-variant">
           Cada fila representa un cliente o empresa; despliega su flota cuando tiene 2 o más vehículos Toyota registrados
@@ -256,11 +256,11 @@ onMounted(() => {
     </div>
 
     <section
-      class="bg-light-surface-container-lowest border border-light-outline-variant rounded overflow-hidden"
+      class="flex-1 min-h-0 flex flex-col bg-light-surface-container-lowest border border-light-outline-variant rounded overflow-hidden"
     >
-      <div class="overflow-x-auto">
+      <div class="pos-scroll flex-1 min-h-0 overflow-y-auto overflow-x-auto">
         <table class="w-full border-collapse text-left">
-          <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+          <thead class="sticky top-0 z-10 bg-light-surface-container-low border-b border-light-outline-variant">
             <tr>
               <th
                 class="px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase"

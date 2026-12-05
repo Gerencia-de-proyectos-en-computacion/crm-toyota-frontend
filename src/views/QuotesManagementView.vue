@@ -299,9 +299,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="p-gutter-md flex flex-col gap-gutter-md">
+  <main class="p-gutter-md flex flex-col gap-gutter-md h-[calc(100dvh-3rem)] min-h-[540px]">
     <div
-      class="bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-md flex-wrap"
+      class="shrink-0 bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-md flex-wrap"
     >
       <div>
         <h2 class="font-headline text-headline-lg text-light-on-surface">
@@ -323,10 +323,10 @@ onMounted(() => {
     </div>
 
     <section
-      class="bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col overflow-hidden"
+      class="flex-1 min-h-0 bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col overflow-hidden"
     >
       <div
-        class="px-gutter-md pt-gutter-sm border-b border-light-outline-variant flex items-center justify-between gap-gutter-md flex-wrap"
+        class="shrink-0 px-gutter-md pt-gutter-sm border-b border-light-outline-variant flex items-center justify-between gap-gutter-md flex-wrap"
       >
         <div role="tablist" class="flex items-center gap-gutter-md">
           <button
@@ -362,7 +362,7 @@ onMounted(() => {
 
       <!-- Unified Filter Toolbar -->
       <div
-        class="px-gutter-md py-gutter-xs bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm flex-wrap"
+        class="shrink-0 px-gutter-md py-gutter-xs bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm flex-wrap"
       >
         <div class="flex items-center gap-gutter-sm flex-wrap">
           <div class="flex items-center gap-1.5">
@@ -403,7 +403,7 @@ onMounted(() => {
         </span>
       </div>
 
-      <div class="pos-scroll overflow-y-auto max-h-[520px]">
+      <div class="pos-scroll flex-1 min-h-0 overflow-y-auto">
         <table class="w-full border-collapse text-left table-fixed">
           <thead class="sticky top-0 z-10 bg-light-surface-container-low border-b border-light-outline-variant">
             <tr>

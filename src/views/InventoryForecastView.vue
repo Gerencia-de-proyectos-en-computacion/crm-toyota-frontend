@@ -9,6 +9,7 @@ import type {
 import { api, extractErrorMessage } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { resolvePartImage } from '@/utils/partImages'
 
 const auth = useAuthStore()
 const toast = useToastStore()
@@ -26,6 +27,71 @@ const supplierName = ref('Importaciones Nipón Repuestos SAC')
 const referenceDoc = ref('FAC-F001-00984')
 const unitCost = ref(95)
 const savingRestock = ref(false)
+
+interface InventoryPartPreview {
+  sku: string
+  oemReferenceCode: string
+  name: string
+  brand: string
+  compatibleModels: string
+  currentStock: number
+  category?: string | null
+  imageUrl?: string | null
+  restockRow?: RestockAlertRow
+}
+
+const previewPart = ref<InventoryPartPreview | null>(null)
+
+function getAlertPartImage(row: RestockAlertRow) {
+  return resolvePartImage({ sku: row.sku, name: row.partName })
+}
+
+function getCatalogPartImage(part: PartItem) {
+  return resolvePartImage(part)
+}
+
+function handlePartImageError(ev: Event) {
+  const img = ev.target as HTMLImageElement | null
+  if (img && !img.src.endsWith('/images/parts/repuesto-generico.svg')) {
+    img.src = '/images/parts/repuesto-generico.svg'
+  }
+}
+
+function openAlertPartPreview(row: RestockAlertRow) {
+  previewPart.value = {
+    sku: row.sku,
+    oemReferenceCode: row.oemReferenceCode,
+    name: row.partName,
+    brand: row.brand,
+    compatibleModels: row.compatibleModels,
+    currentStock: row.currentStock,
+    restockRow: row,
+  }
+}
+
+function openCatalogPartPreview(part: PartItem) {
+  previewPart.value = {
+    sku: part.sku,
+    oemReferenceCode: part.oemReferenceCode,
+    name: part.name,
+    brand: part.brand,
+    compatibleModels: part.compatibleSummary,
+    currentStock: part.currentStock,
+    category: part.category,
+    imageUrl: part.imageUrl,
+  }
+}
+
+function closePartPreview() {
+  previewPart.value = null
+}
+
+function openRestockFromPreview() {
+  const row = previewPart.value?.restockRow
+  if (!row) return
+  closePartPreview()
+  openRestockModal(row)
+}
 
 const isWarehouseOrAdmin = computed(() => auth.role === 'ADMIN' || auth.role === 'ALMACEN')
 
@@ -106,11 +172,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="p-gutter-md flex flex-col gap-gutter-md">
+  <main class="p-gutter-md flex flex-col gap-gutter-md h-[calc(100dvh-3rem)] min-h-[540px]">
     <!-- ADMIN / ALMACEN: Full Stitch ML Forecast Dashboard -->
     <template v-if="isWarehouseOrAdmin && dashboard">
       <section
-        class="bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-md flex-wrap"
+        class="shrink-0 bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-md flex-wrap"
       >
         <div class="flex items-center gap-gutter-md flex-wrap min-w-0">
           <div class="flex items-center gap-gutter-sm">
@@ -163,7 +229,7 @@ onMounted(() => {
       </section>
 
       <!-- 4 Compact KPI Cards in One Row (Stitch 1:1) -->
-      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+      <section class="shrink-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
         <article
           class="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-md flex flex-col justify-between gap-gutter-xs"
         >
@@ -232,10 +298,10 @@ onMounted(() => {
 
       <!-- Main 9-Column Compact Restock Table (Zero Horizontal Scroll at 1366px) -->
       <section
-        class="bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col overflow-hidden"
+        class="flex-1 min-h-0 bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col overflow-hidden"
       >
         <div
-          class="px-gutter-md py-gutter-sm border-b border-light-outline-variant bg-light-surface-container-low flex items-center justify-between gap-gutter-md flex-wrap"
+          class="shrink-0 px-gutter-md py-gutter-sm border-b border-light-outline-variant bg-light-surface-container-low flex items-center justify-between gap-gutter-md flex-wrap"
         >
           <h3 class="font-title text-title-sm text-light-on-surface">
             Alertas de Reabastecimiento por Repuesto • Prioridad de Quiebre
@@ -268,17 +334,17 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="pos-scroll overflow-y-auto overflow-x-hidden max-h-[395px]">
+        <div class="pos-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
           <table class="w-full border-collapse text-left table-fixed">
             <thead class="sticky top-0 z-10 bg-light-surface-container-low border-b border-light-outline-variant">
               <tr>
                 <th class="w-[11%] px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase">
                   SKU / OEM
                 </th>
-                <th class="w-[19%] px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase">
+                <th class="w-[22%] px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase">
                   Repuesto & Marca
                 </th>
-                <th class="w-[14%] px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase">
+                <th class="w-[13%] px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase">
                   Modelos Toyota
                 </th>
                 <th
@@ -287,12 +353,12 @@ onMounted(() => {
                   Stock
                 </th>
                 <th
-                  class="w-[10%] px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase text-right"
+                  class="w-[9%] px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase text-right"
                 >
                   Demanda ML
                 </th>
                 <th
-                  class="w-[7%] px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase text-right"
+                  class="w-[6%] px-gutter-sm py-2 font-label text-label-sm text-light-on-surface-variant uppercase text-right"
                 >
                   ROP
                 </th>
@@ -325,13 +391,34 @@ onMounted(() => {
                     {{ row.oemReferenceCode }}
                   </div>
                 </td>
-                <td class="px-gutter-sm py-2">
-                  <div class="font-title text-title-sm truncate" :title="row.partName">{{ row.partName }}</div>
-                  <span
-                    class="inline-flex px-1.5 py-0.5 rounded-xs bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm uppercase"
-                  >
-                    {{ row.brand.replace('_', ' ') }}
-                  </span>
+                <td class="px-gutter-sm py-2 align-middle">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      data-testid="inventory-part-image-thumb"
+                      :aria-label="`Ver imagen de ${row.partName}`"
+                      :title="`Ampliar imagen de ${row.partName}`"
+                      class="w-10 h-10 rounded-sm border border-light-outline-variant bg-light-surface-container-low p-0.5 shrink-0 overflow-hidden hover:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary transition-colors cursor-zoom-in"
+                      @click="openAlertPartPreview(row)"
+                    >
+                      <img
+                        :src="getAlertPartImage(row).src"
+                        :alt="getAlertPartImage(row).alt"
+                        loading="lazy"
+                        decoding="async"
+                        class="w-full h-full object-contain"
+                        @error="handlePartImageError"
+                      />
+                    </button>
+                    <div class="min-w-0">
+                      <div class="font-title text-title-sm truncate" :title="row.partName">{{ row.partName }}</div>
+                      <span
+                        class="inline-flex px-1.5 py-0.5 rounded-xs bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm uppercase"
+                      >
+                        {{ row.brand.replace('_', ' ') }}
+                      </span>
+                    </div>
+                  </div>
                 </td>
                 <td
                   class="px-gutter-sm py-2 font-body text-body-sm text-light-on-surface-variant truncate"
@@ -390,12 +477,12 @@ onMounted(() => {
     <!-- RECEPCIONISTA Read-Only Catalog View -->
     <section
       v-else
-      class="bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-lg"
+      class="flex-1 min-h-0 flex flex-col bg-light-surface-container-lowest border border-light-outline-variant rounded p-gutter-lg overflow-hidden"
     >
-      <h2 class="font-headline text-headline-lg mb-gutter-sm">Consulta Rápida de Stock en Almacén</h2>
-      <div class="pos-scroll overflow-y-auto max-h-[540px]">
+      <h2 class="shrink-0 font-headline text-headline-lg mb-gutter-sm">Consulta Rápida de Stock en Almacén</h2>
+      <div class="pos-scroll flex-1 min-h-0 overflow-y-auto">
         <table class="w-full border-collapse text-left">
-          <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+          <thead class="sticky top-0 z-10 bg-light-surface-container-low border-b border-light-outline-variant">
             <tr>
               <th class="p-2 font-label text-label-sm uppercase">SKU / OEM</th>
               <th class="p-2 font-label text-label-sm uppercase">Repuesto</th>
@@ -405,9 +492,30 @@ onMounted(() => {
             </tr>
           </thead>
           <tbody class="divide-y divide-light-outline-variant">
-            <tr v-for="p in catalogOnly" :key="p.id">
+            <tr v-for="p in catalogOnly" :key="p.id" class="hover:bg-light-surface-container-low transition-colors">
               <td class="p-2 font-mono text-mono-md">{{ p.sku }} • {{ p.oemReferenceCode }}</td>
-              <td class="p-2 font-title text-title-sm">{{ p.name }} ({{ p.brand }})</td>
+              <td class="p-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    data-testid="inventory-part-image-thumb"
+                    :aria-label="`Ver imagen de ${p.name}`"
+                    :title="`Ampliar imagen de ${p.name}`"
+                    class="w-10 h-10 rounded-sm border border-light-outline-variant bg-light-surface-container-low p-0.5 shrink-0 overflow-hidden hover:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary transition-colors cursor-zoom-in"
+                    @click="openCatalogPartPreview(p)"
+                  >
+                    <img
+                      :src="getCatalogPartImage(p).src"
+                      :alt="getCatalogPartImage(p).alt"
+                      loading="lazy"
+                      decoding="async"
+                      class="w-full h-full object-contain"
+                      @error="handlePartImageError"
+                    />
+                  </button>
+                  <span class="font-title text-title-sm">{{ p.name }} ({{ p.brand.replace('_', ' ') }})</span>
+                </div>
+              </td>
               <td class="p-2 font-body text-body-sm text-light-on-surface-variant">{{ p.compatibleSummary }}</td>
               <td class="p-2 text-right font-mono text-mono-md">{{ p.currentStock }} u.</td>
               <td class="p-2 text-right font-mono text-mono-md">S/ {{ p.salePriceIgv.toFixed(2) }}</td>
@@ -504,6 +612,96 @@ onMounted(() => {
           </button>
         </footer>
       </form>
+    </div>
+
+    <!-- Part Image Preview Modal -->
+    <div
+      v-if="previewPart"
+      data-testid="inventory-part-preview-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="inventory-part-preview-title"
+      tabindex="-1"
+      class="no-print fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-gutter-md"
+      @click.self="closePartPreview"
+      @keydown.esc="closePartPreview"
+    >
+      <div
+        class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded shadow-xl overflow-hidden"
+      >
+        <div
+          class="px-gutter-lg py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm"
+        >
+          <div class="min-w-0">
+            <h3 id="inventory-part-preview-title" class="font-title text-title-md text-light-on-surface truncate">
+              {{ previewPart.name }}
+            </h3>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant">
+              {{ previewPart.sku }} • OEM: {{ previewPart.oemReferenceCode }}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Cerrar vista previa"
+            class="w-7 h-7 rounded-xs border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container inline-flex items-center justify-center shrink-0"
+            @click="closePartPreview"
+          >
+            <span class="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+
+        <div class="p-gutter-lg flex flex-col items-center gap-gutter-md">
+          <div
+            class="w-56 h-56 rounded border border-light-outline-variant bg-light-surface-container-low p-4 flex items-center justify-center"
+          >
+            <img
+              :src="resolvePartImage(previewPart).src"
+              :alt="resolvePartImage(previewPart).alt"
+              class="w-full h-full object-contain"
+              @error="handlePartImageError"
+            />
+          </div>
+
+          <div class="w-full grid grid-cols-2 gap-gutter-sm text-body-sm font-body">
+            <div class="px-gutter-sm py-1.5 rounded-xs bg-light-surface-container-low border border-light-outline-variant">
+              <div class="text-light-on-surface-variant">Marca</div>
+              <div class="font-title text-title-sm text-light-on-surface">
+                {{ previewPart.brand.replace('_', ' ') }}
+              </div>
+            </div>
+            <div class="px-gutter-sm py-1.5 rounded-xs bg-light-surface-container-low border border-light-outline-variant text-right">
+              <div class="text-light-on-surface-variant">Stock actual</div>
+              <div class="font-mono text-mono-md font-semibold text-light-on-surface tabular-nums">
+                {{ previewPart.currentStock }} u.
+              </div>
+            </div>
+          </div>
+
+          <p class="w-full font-body text-body-sm text-light-on-surface-variant">
+            Modelos Toyota: <strong class="text-light-on-surface">{{ previewPart.compatibleModels }}</strong>
+          </p>
+        </div>
+
+        <div
+          class="px-gutter-lg py-gutter-sm bg-light-surface-container-low border-t border-light-outline-variant flex items-center justify-end gap-gutter-sm"
+        >
+          <button
+            type="button"
+            class="h-8 px-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container"
+            @click="closePartPreview"
+          >
+            Cerrar
+          </button>
+          <button
+            v-if="previewPart.restockRow"
+            type="button"
+            class="h-8 px-gutter-md rounded-sm bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90"
+            @click="openRestockFromPreview"
+          >
+            + Reponer Stock
+          </button>
+        </div>
+      </div>
     </div>
   </main>
 </template>

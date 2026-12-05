@@ -4,6 +4,7 @@ import type { LaborRateItem, PartItem } from '@/types/crm'
 import { api, extractErrorMessage } from '@/services/api'
 import { useToastStore } from '@/stores/toast'
 import PartPriceModal, { type PartFormPayload } from '@/components/PartPriceModal.vue'
+import { resolvePartImage } from '@/utils/partImages'
 
 const toast = useToastStore()
 
@@ -19,6 +20,33 @@ const categories = ['Todos', 'Filtros', 'Frenos', 'Aceites', 'Encendido', 'Embra
 // Part modal state
 const partModalOpen = ref(false)
 const editingPart = ref<PartItem | null>(null)
+const previewPart = ref<PartItem | null>(null)
+
+function getPartImage(part: PartItem) {
+  return resolvePartImage(part)
+}
+
+function handlePartImageError(ev: Event) {
+  const img = ev.target as HTMLImageElement | null
+  if (img && !img.src.endsWith('/images/parts/repuesto-generico.svg')) {
+    img.src = '/images/parts/repuesto-generico.svg'
+  }
+}
+
+function openPartPreview(part: PartItem) {
+  previewPart.value = part
+}
+
+function closePartPreview() {
+  previewPart.value = null
+}
+
+function editPreviewPart() {
+  if (!previewPart.value) return
+  const target = previewPart.value
+  closePartPreview()
+  openEditPart(target)
+}
 
 // Labor rate modal state
 const laborModalOpen = ref(false)
@@ -161,11 +189,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="p-gutter-md flex flex-col gap-gutter-md">
+  <main class="p-gutter-md flex flex-col gap-gutter-md h-[calc(100dvh-3rem)] min-h-[540px]">
     <!-- 1. Compact Header Card (Stitch 1:1) -->
     <section
       aria-label="Cabecera de catálogo"
-      class="bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-md flex-wrap"
+      class="shrink-0 bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-md flex-wrap"
     >
       <div>
         <h2 class="font-headline text-headline-lg text-light-on-surface">
@@ -189,10 +217,10 @@ onMounted(() => {
     <!-- 2. Main Catalog & Pricing Card with Tabs, Category Pills & Search (Stitch 1:1) -->
     <section
       aria-label="Catálogo y tarifario"
-      class="bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col overflow-hidden"
+      class="flex-1 min-h-0 bg-light-surface-container-lowest border border-light-outline-variant rounded flex flex-col overflow-hidden"
     >
       <div
-        class="px-gutter-md pt-gutter-sm border-b border-light-outline-variant flex items-center justify-between gap-gutter-md flex-wrap"
+        class="shrink-0 px-gutter-md pt-gutter-sm border-b border-light-outline-variant flex items-center justify-between gap-gutter-md flex-wrap"
       >
         <div role="tablist" aria-label="Tipo de catálogo" class="flex items-center gap-gutter-md">
           <button
@@ -267,17 +295,17 @@ onMounted(() => {
       </div>
 
       <!-- TAB 1: Parts 7-Column Compact Table (Zero Horizontal Scroll at 1366x768) -->
-      <div v-if="activeTab === 'PARTS'" class="pos-scroll overflow-y-auto overflow-x-hidden max-h-[520px]">
+      <div v-if="activeTab === 'PARTS'" class="pos-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         <table class="w-full border-collapse text-left table-fixed">
           <thead class="sticky top-0 z-10 bg-light-surface-container-low border-b border-light-outline-variant">
             <tr>
               <th class="w-[14%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">
                 SKU / OEM Ref
               </th>
-              <th class="w-[24%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">
+              <th class="w-[26%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">
                 Repuesto &amp; Marca
               </th>
-              <th class="w-[18%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">
+              <th class="w-[16%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">
                 Modelos Compatibles
               </th>
               <th class="w-[12%] px-gutter-sm py-2.5 font-label text-label-sm text-light-on-surface-variant uppercase">
@@ -313,15 +341,36 @@ onMounted(() => {
                 </div>
               </td>
               <td class="px-gutter-sm py-2 align-middle">
-                <div class="font-title text-title-sm text-light-on-surface truncate" :title="part.name">
-                  {{ part.name }}
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    data-testid="catalog-part-image-thumb"
+                    :aria-label="`Ver imagen de ${part.name}`"
+                    :title="`Ampliar imagen de ${part.name}`"
+                    class="w-11 h-11 rounded-sm border border-light-outline-variant bg-light-surface-container-low p-0.5 shrink-0 overflow-hidden hover:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary transition-colors cursor-zoom-in"
+                    @click="openPartPreview(part)"
+                  >
+                    <img
+                      :src="getPartImage(part).src"
+                      :alt="getPartImage(part).alt"
+                      loading="lazy"
+                      decoding="async"
+                      class="w-full h-full object-contain"
+                      @error="handlePartImageError"
+                    />
+                  </button>
+                  <div class="min-w-0">
+                    <div class="font-title text-title-sm text-light-on-surface truncate" :title="part.name">
+                      {{ part.name }}
+                    </div>
+                    <span
+                      class="inline-flex items-center mt-0.5 px-1.5 py-0.5 rounded-xs font-label text-label-sm uppercase"
+                      :class="brandBadgeClass(part.brand)"
+                    >
+                      {{ part.brand.replace('_', ' ') }}
+                    </span>
+                  </div>
                 </div>
-                <span
-                  class="inline-flex items-center mt-0.5 px-1.5 py-0.5 rounded-xs font-label text-label-sm uppercase"
-                  :class="brandBadgeClass(part.brand)"
-                >
-                  {{ part.brand.replace('_', ' ') }}
-                </span>
               </td>
               <td
                 class="px-gutter-sm py-2 align-middle font-body text-body-sm text-light-on-surface-variant truncate"
@@ -361,7 +410,7 @@ onMounted(() => {
       </div>
 
       <!-- TAB 2: Labor Rates 6-Column Compact Table (Stitch 1:1) -->
-      <div v-else class="pos-scroll overflow-y-auto overflow-x-hidden max-h-[520px]">
+      <div v-else class="pos-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         <table class="w-full border-collapse text-left table-fixed">
           <thead class="sticky top-0 z-10 bg-light-surface-container-low border-b border-light-outline-variant">
             <tr>
@@ -563,6 +612,95 @@ onMounted(() => {
           </button>
         </footer>
       </form>
+    </div>
+
+    <!-- Part Image Preview Modal -->
+    <div
+      v-if="previewPart"
+      data-testid="catalog-part-preview-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="catalog-part-preview-title"
+      tabindex="-1"
+      class="no-print fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-gutter-md"
+      @click.self="closePartPreview"
+      @keydown.esc="closePartPreview"
+    >
+      <div
+        class="w-full max-w-md bg-light-surface-container-lowest border border-light-outline-variant rounded shadow-xl overflow-hidden"
+      >
+        <div
+          class="px-gutter-lg py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm"
+        >
+          <div class="min-w-0">
+            <h3 id="catalog-part-preview-title" class="font-title text-title-md text-light-on-surface truncate">
+              {{ previewPart.name }}
+            </h3>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant">
+              {{ previewPart.sku }} • OEM: {{ previewPart.oemReferenceCode }}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Cerrar vista previa"
+            class="w-7 h-7 rounded-xs border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container inline-flex items-center justify-center shrink-0"
+            @click="closePartPreview"
+          >
+            <span class="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+
+        <div class="p-gutter-lg flex flex-col items-center gap-gutter-md">
+          <div
+            class="w-56 h-56 rounded border border-light-outline-variant bg-light-surface-container-low p-4 flex items-center justify-center"
+          >
+            <img
+              :src="getPartImage(previewPart).src"
+              :alt="getPartImage(previewPart).alt"
+              class="w-full h-full object-contain"
+              @error="handlePartImageError"
+            />
+          </div>
+
+          <div class="w-full grid grid-cols-2 gap-gutter-sm text-body-sm font-body">
+            <div class="px-gutter-sm py-1.5 rounded-xs bg-light-surface-container-low border border-light-outline-variant">
+              <div class="text-light-on-surface-variant">Marca / Categoría</div>
+              <div class="font-title text-title-sm text-light-on-surface">
+                {{ previewPart.brand.replace('_', ' ') }} • {{ previewPart.category }}
+              </div>
+            </div>
+            <div class="px-gutter-sm py-1.5 rounded-xs bg-light-surface-container-low border border-light-outline-variant text-right">
+              <div class="text-light-on-surface-variant">Precio (inc. IGV)</div>
+              <div class="font-mono text-mono-md font-semibold text-light-on-surface tabular-nums">
+                S/ {{ previewPart.salePriceIgv.toFixed(2) }}
+              </div>
+            </div>
+          </div>
+
+          <p class="w-full font-body text-body-sm text-light-on-surface-variant">
+            Compatibilidad: <strong class="text-light-on-surface">{{ previewPart.compatibleSummary }}</strong>
+          </p>
+        </div>
+
+        <div
+          class="px-gutter-lg py-gutter-sm bg-light-surface-container-low border-t border-light-outline-variant flex items-center justify-end gap-gutter-sm"
+        >
+          <button
+            type="button"
+            class="h-8 px-gutter-md rounded-sm bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container"
+            @click="closePartPreview"
+          >
+            Cerrar
+          </button>
+          <button
+            type="button"
+            class="h-8 px-gutter-md rounded-sm bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90"
+            @click="editPreviewPart"
+          >
+            Editar repuesto
+          </button>
+        </div>
+      </div>
     </div>
   </main>
 </template>
