@@ -19,9 +19,9 @@ const password = ref('Toyota2026!')
 const loading = ref(false)
 const errorMsg = ref('')
 
-function fillDemo(user: string) {
+function fillDemo(user: string, customPwd = 'Toyota2026!') {
   username.value = user
-  password.value = 'Toyota2026!'
+  password.value = customPwd
   errorMsg.value = ''
 }
 
@@ -35,8 +35,20 @@ async function handleLogin() {
     })
     auth.setSession(data)
     draft.clearDraft()
+    if (data.role !== 'SUPER_ADMIN') {
+      workshopConfig.applyTenantName(data.tenantName)
+      await workshopConfig.fetchSettings()
+    } else {
+      workshopConfig.resetToDefault()
+    }
     toast.show(`Bienvenido, ${data.fullName} (${data.role})`)
-    router.push(data.role === 'ALMACEN' ? '/inventario-ml' : '/pos')
+    const target =
+      data.role === 'SUPER_ADMIN'
+        ? '/plataforma/talleres'
+        : data.role === 'ALMACEN'
+          ? '/inventario-ml'
+          : '/pos'
+    router.push(target)
   } catch (err) {
     errorMsg.value = extractErrorMessage(err, 'No se pudo iniciar sesión. Verifique el servidor.')
   } finally {
@@ -109,7 +121,7 @@ async function handleLogin() {
           <span class="font-label text-label-sm text-light-on-surface-variant uppercase">
             Acceso Rápido Piloto / Entrevistas (1 clic):
           </span>
-          <div class="grid grid-cols-3 gap-gutter-xs">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-xs">
             <button
               type="button"
               class="h-7 px-2 rounded-xs border border-light-outline-variant bg-light-surface-container-low hover:bg-light-surface-container font-label text-label-sm"
@@ -130,6 +142,14 @@ async function handleLogin() {
               @click="fillDemo('admin')"
             >
               Admin
+            </button>
+            <button
+              type="button"
+              data-testid="demo-superadmin-btn"
+              class="h-7 px-2 rounded-xs border border-light-primary/40 bg-light-primary-container text-light-on-primary-container hover:opacity-90 font-label text-label-sm"
+              @click="fillDemo('superadmin', 'SuperAdmin2026!')"
+            >
+              Soporte TI
             </button>
           </div>
         </div>
